@@ -186,12 +186,16 @@ export default function HealthPage() {
                       { name: "conditionNote", label: "기존 질환 내용", type: "text", value: now.condition_note ?? "", help: "기존 질환이 있을 때만 저장해요." },
                     ],
                     save: async (v) => {
+                      // 내용을 적고 상태를 고르지 않았으면 있는 것으로 본다
+                      const statusOf = (status: string, note: string) => status || (note.trim() ? "exists" : null);
+                      const allergy = statusOf(v.allergy, v.allergyNote);
+                      const condition = statusOf(v.condition, v.conditionNote);
                       const next = await sendJson<HealthProfile>("PUT", `${base}/health-profile`, {
                         is_neutered: v.neutered === "" ? null : v.neutered === "true",
-                        allergy_status: v.allergy || null,
-                        allergy_note: v.allergy === "exists" ? v.allergyNote.trim() || null : null,
-                        condition_status: v.condition || null,
-                        condition_note: v.condition === "exists" ? v.conditionNote.trim() || null : null,
+                        allergy_status: allergy,
+                        allergy_note: allergy === "exists" ? v.allergyNote.trim() || null : null,
+                        condition_status: condition,
+                        condition_note: condition === "exists" ? v.conditionNote.trim() || null : null,
                       });
                       profile.setData(next);
                     },
@@ -271,7 +275,7 @@ export default function HealthPage() {
                               fields: [
                                 { name: "date", label: "날짜", type: "date", value: n.noted_on, required: true },
                                 { name: "type", label: "종류", type: "select", value: n.note_type, options: Object.entries(noteTypeLabel) },
-                                { name: "text", label: "내용", type: "text", value: n.content, required: true },
+                                { name: "text", label: "내용", type: "textarea", value: n.content, required: true },
                                 {
                                   name: "visit",
                                   label: "관련 진료",

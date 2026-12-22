@@ -36,6 +36,8 @@ from app.pets.models import Pet
 from app.schedules import service as schedules
 from app.schedules.recurrence import format_rule, parse_rule
 
+# 앨범은 대화에서 만들지 않고 앨범 만들기 화면을 열어 준다 (FR-058).
+_ALBUM_REQUEST = re.compile(r"앨범.{0,12}(만들어\s*(줘|주|볼|달)|만들래|만들고\s*싶|만들자)")
 _UNIT_ANSWER = re.compile(
     r"\s*(?P<unit>kg|킬로그램|킬로|키로|g|그램)\s*(?:이야|이에요|예요|야|요|입니다)?\s*[.!]?\s*",
     re.IGNORECASE,
@@ -87,6 +89,10 @@ class Recorder:
             and (answer := _UNIT_ANSWER.fullmatch(self._message.content))
         ):
             self._save_pending_weight(pending, answer["unit"].lower())
+            return self._result
+
+        if not self._batch and _ALBUM_REQUEST.search(self._message.content):
+            self._result.cards.append(cards.album_link())
             return self._result
 
         if self._batch:

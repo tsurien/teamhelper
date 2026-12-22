@@ -11,7 +11,8 @@ from app.core.schemas import Ref
 from app.health.models import HealthNote
 
 _HOW_LONG = re.compile(r"\d+\s*(분|시간)|한\s*시간")
-_WHERE = re.compile(r"에서|공원|골목|동네|놀이터|바다|(?<![가-힣])산에")
+# 현관에서 달랬다는 말은 산책한 곳이 아니다.
+_WHERE = re.compile(r"(?<!현관)(?<!문앞)(?<!문 앞)에서|공원|골목|동네|놀이터|바다|(?<![가-힣])산에")
 _SINCE = re.compile(r"부터|처음|(\d+|며)\s*일째")
 
 

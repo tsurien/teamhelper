@@ -101,14 +101,20 @@ function CardView({
       {card.title}
       {card.body && `\n${card.body}`}
       {card.kind === "answer" && <Sources sources={sources} />}
-      {card.kind === "answer" && sources.length > 0 && <span className="help">{"\n"}일반 정보예요. 정확한 진단은 수의사와 상담하세요.</span>}
+      {card.kind === "answer" && sources.length > 0 && <span className="help">일반 정보예요. 정확한 진단은 수의사와 상담하세요.</span>}
       {card.actions.length > 0 && (
         <span className="row" style={{ marginTop: "var(--space-2)" }}>
-          {card.actions.map((action) => (
-            <button key={action.id} className="btn btn-outline btn-sm" type="button" disabled={!canPress} onClick={() => onAction(action.id)}>
-              {action.label}
-            </button>
-          ))}
+          {card.actions.map((action) =>
+            action.id === "open_album" ? (
+              <Link key={action.id} href="/feed/album" className="btn btn-primary btn-sm">
+                {action.label}
+              </Link>
+            ) : (
+              <button key={action.id} className="btn btn-outline btn-sm" type="button" disabled={!canPress} onClick={() => onAction(action.id)}>
+                {action.label}
+              </button>
+            ),
+          )}
         </span>
       )}
     </AiMessage>

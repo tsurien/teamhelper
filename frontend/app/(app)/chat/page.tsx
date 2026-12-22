@@ -64,7 +64,7 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
   const documentInput = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const attempt = useRef({ body: "", key: "" }); // 실패한 요청을 다시 보내도 두 번 저장하지 않는다
-  const uploaded = useRef<{ photos: Attached[]; id: string } | null>(null);
+  const uploaded = useRef<{ photos: Attached[]; key: string; id: string | null } | null>(null);
 
   const shown = messages.items ? [...messages.items].reverse() : [];
   const last = shown.at(-1);
@@ -72,7 +72,8 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
   const groups = Array.from(new Set((sessions.items ?? []).map(groupOf)));
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    if (last || pending || documentFile) end.current?.scrollIntoView({ block: "end" });
+    // 새 메시지가 왔을 때만 내린다. 이전 메시지를 더 읽을 때는 그대로 둔다
   }, [last?.id, pending, documentFile, sending.busy]);
 
   const openSession = (id: string | null) => {
@@ -117,11 +118,14 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
   };
 
   const upload = async () => {
-    if (uploaded.current?.photos === photos) return uploaded.current.id;
+    // 같은 사진을 다시 보낼 때는 이미 올린 것을 쓴다
+    const now = uploaded.current?.photos === photos ? uploaded.current : { photos, key: crypto.randomUUID(), id: null };
+    uploaded.current = now;
+    if (now.id) return now.id;
     const form = new FormData();
     for (const { file } of photos) form.append("files", await fitPhoto(file), file.name);
-    const { id } = await sendForm<PhotoUpload>(`/pets/${pet.id}/photo-uploads`, form);
-    uploaded.current = { photos, id };
+    const { id } = await sendForm<PhotoUpload>(`/pets/${pet.id}/photo-uploads`, form, now.key);
+    now.id = id;
     return id;
   };
 

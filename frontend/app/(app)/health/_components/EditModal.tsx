@@ -7,7 +7,7 @@ import { useAction } from "../../../_lib/useApi";
 export type Field = {
   name: string;
   label: string;
-  type: "text" | "date" | "number" | "select";
+  type: "text" | "date" | "number" | "select" | "textarea";
   value: string;
   required?: boolean;
   help?: string;
@@ -53,16 +53,25 @@ export function EditModal({
                   </option>
                 ))}
               </select>
+            ) : f.type === "textarea" ? (
+              <textarea
+                id={`edit-${f.name}`}
+                className="input"
+                rows={3}
+                required={f.required}
+                value={values[f.name]}
+                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
+              />
             ) : (
-            <input
-              id={`edit-${f.name}`}
-              className="input"
-              type={f.type}
-              required={f.required}
-              {...(f.type === "number" ? { step: "0.01", min: "0.01" } : {})}
-              value={values[f.name]}
-              onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-            />
+              <input
+                id={`edit-${f.name}`}
+                className="input"
+                type={f.type}
+                required={f.required}
+                {...(f.type === "number" ? { step: "0.01", min: "0.01" } : {})}
+                value={values[f.name]}
+                onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
+              />
             )}
             {f.help && <span className="help">{f.help}</span>}
           </div>

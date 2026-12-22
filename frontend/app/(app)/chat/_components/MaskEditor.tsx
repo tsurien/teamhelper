@@ -10,7 +10,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Mask = { boxes: Box[]; crop: Box | null };
 export const NO_MASK: Mask = { boxes: [], crop: null };
 
-const INK = "#000"; // 실제로 전송하는 이미지에 칠하는 색이라 테마와 상관없이 검정이다
+const INK = "black"; // 실제로 전송하는 이미지에 칠하는 색이라 테마와 상관없이 검정이다
 
 /** 상자를 칠하고 잘라낸 새 이미지. 가린 글자는 픽셀째 사라져 되살릴 수 없다 (NFR-007) */
 export async function renderMask(file: Blob, { boxes, crop }: Mask) {

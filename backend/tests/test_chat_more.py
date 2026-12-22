@@ -231,6 +231,23 @@ def test_symptom_answer_is_added_to_note(member: Member, db: Session):
     assert len(notes) == 1 and notes[0].content.endswith("오늘 저녁이 처음이야")
 
 
+@pytest.mark.parametrize("text", ["지난 여행 사진으로 앨범 만들어줘", "앨범 만들고 싶어"])
+def test_album_request_opens_the_album_screen(member: Member, text: str):
+    (card,) = _cards(member.say(member.talk(), text))
+    assert card["kind"] == "notice"
+    assert card["actions"] == [{"id": "open_album", "label": "앨범 만들러 가기"}]
+
+
+def test_making_an_album_is_kept_as_a_record(member: Member):
+    (card, *_) = _cards(member.say(member.talk(), "오늘 엄마랑 앨범 만들었어"))
+    assert card["kind"] == "saved"
+
+
+def test_walk_place_is_asked_when_only_the_door_was_mentioned(member: Member):
+    text = "첫 산책했어. 현관에서 안 나가려고 해서 10분이나 달랬어"
+    assert _cards(member.say(member.talk(), text))[-1]["title"] == "산책은 어디로 다녀왔어요?"
+
+
 def test_dose_question_is_sent_to_the_vet(member: Member):
     [card] = _cards(member.say(member.talk(), "그럼 약을 조금 더 먹여도 돼?"))
     assert card["kind"] == "notice" and "동물병원" in card["body"]

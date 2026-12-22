@@ -191,6 +191,15 @@ def notice(title: str, body: str | None = None) -> Card:
     return _card("notice", title, body=body)
 
 
+def album_link() -> Card:
+    """화면은 open_album 버튼으로 앨범 만들기를 연다. 이 버튼은 서버로 보내지 않는다."""
+    return _card(
+        "notice",
+        "앨범은 앨범 만들기 화면에서 기간과 사진을 골라 만들어요",
+        actions=[CardAction(id="open_album", label="앨범 만들러 가기")],
+    )
+
+
 # --- 음식·질병 안내 (FR-073~075). 진단·처방·용량은 말하지 않는다. ---
 
 

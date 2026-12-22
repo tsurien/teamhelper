@@ -14,6 +14,17 @@ export type VisitInput = Omit<MedicalVisitCreate, "document_id">;
 
 const documentTypeLabel: Record<DocumentType, string> = { diagnosis: "진단서", test_result: "검사결과지", prescription: "처방전", other: "기타" };
 
+/** 서버가 읽지 못했다고 알려주는 항목 이름 (6.27) */
+const fieldLabel: Record<string, string> = {
+  visited_on: "진료일",
+  hospital_name: "병원",
+  visit_type: "구분",
+  summary: "진료 내용",
+  items: "검사·처방·소견",
+  document_type: "문서 종류",
+  weight_kg: "몸무게",
+};
+
 type Props = { draft: MedicalDraft; manual: boolean; onSave: (input: VisitInput) => Promise<void>; onCancel: () => void };
 
 /** 진료 내용 검토·직접 입력. 비워둔 값은 추측하지 않고 미기록으로 남긴다 (FR-048, FR-052, FR-054, FR-057) */
@@ -70,7 +81,7 @@ export function VisitForm({ draft, manual, onSave, onCancel }: Props) {
         <strong>{manual ? "진료 내용 직접 입력" : "읽은 내용 검토"}</strong>
         <CardStatus state="draft" />
       </div>
-      {draft.uncertain.length > 0 && <p className="help">글자가 흐려 확실하지 않은 항목: {draft.uncertain.join(", ")}</p>}
+      {draft.uncertain.length > 0 && <p className="help">확실히 읽지 못한 항목: {draft.uncertain.map((name) => fieldLabel[name] ?? name).join(", ")}</p>}
       <div className="grid-2">
         <div className="field">
           <label htmlFor="visit-date">진료일 (필수)</label>

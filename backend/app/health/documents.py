@@ -157,6 +157,8 @@ def upload(
         expires_at=now + KEEP_FOR,
     )
     session.add(document)
+    if conversation.last_message_at is None:
+        conversation.title = "진료 문서"
     # 대화에는 문서를 보냈다는 글만 남긴다. 이미지와 문서 내용은 남기지 않는다.
     message = Message(
         conversation_id=conversation.id,
