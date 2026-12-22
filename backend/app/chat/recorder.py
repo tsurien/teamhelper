@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.activities import service as activities
@@ -23,12 +23,13 @@ from app.chat import cards
 from app.chat.follow_up import ask_follow_up
 from app.chat.guidance import guide
 from app.chat.models import Conversation, Message, PhotoSearchState
+from app.chat.pet_names import NameStatus, is_same_name, load_names, name_key, told_name
 from app.chat.schemas import Card, CardAction, Source
 from app.core.clock import KST
 from app.core.schemas import CursorQuery, SearchConditions
 from app.feed import service as feed
 from app.feed import uploads
-from app.feed.models import UploadBatch
+from app.feed.models import FeedPost, UploadBatch
 from app.feed.search import search_posts
 from app.health import service as health
 from app.health.models import HealthNote
@@ -43,7 +44,13 @@ _UNIT_ANSWER = re.compile(
     re.IGNORECASE,
 )
 _GRAM = {"g", "그램"}
+_YES = re.compile(
+    r"(?:(?:응|네|넵|예|그래|맞아요?|맞습니다|남겨\s*줘|저장해\s*줘|ㅇㅇ|ㅇ)[\s,.!]*)+"
+)
+_NO = re.compile(r"(?:(?:아니|아니야|아니요|아뇨|취소|취소해\s*줘|저장하지\s*마|ㄴㄴ)[\s,.!]*)+")
 _SEARCH_LIMIT = 20
+# 답을 듣고 나중에 저장하는 기록의 순번. 같은 글에서 이미 저장했거나 사진과 저장할 순번과 겹치지 않는다.
+_LATE_INDEX = 100
 
 
 @dataclass
@@ -51,6 +58,7 @@ class Recorded:
     cards: list[Card] = field(default_factory=list)
     intents: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    pet_names: dict[str, NameStatus] = field(default_factory=dict)
 
 
 class Recorder:
@@ -74,6 +82,10 @@ class Recorder:
         self._batch = batch
         self._today = now.astimezone(KST).date()
         self._result = Recorded()
+        self._names = load_names(session, conversation)
+        self._is_late = False
+        self._skipped: dict[str, NameStatus] = {}
+        self._token = message.id.hex[-12:]
 
     def record(self, ai: AiServices) -> Recorded:
         pending, follow_up = self._conversation.pending_payload, self._conversation.follow_up
@@ -90,6 +102,20 @@ class Recorder:
         ):
             self._save_pending_weight(pending, answer["unit"].lower())
             return self._result
+
+        asked_name = pending if pending and pending["type"] == "other_pet" else None
+        if not self._batch:
+            answer = self._message.content.strip()
+            told = told_name(answer, self._pet.name)
+            if told and name_key(told[0]) not in self._names:  # "얘는 트러플이야"는 이름이 아니다.
+                told = None
+            if asked_name and _YES.fullmatch(answer):
+                told = asked_name["fields"]["name"], "mine"
+            elif asked_name and _NO.fullmatch(answer):
+                told = asked_name["fields"]["name"], "other"
+            if told:
+                self._answer_who(*told, asked_name, ai)
+                return self._result
 
         if not self._batch and _ALBUM_REQUEST.search(self._message.content):
             self._result.cards.append(cards.album_link())
@@ -124,7 +150,7 @@ class Recorder:
             extraction.schedules, extraction.activities = [], []
         elif target and extraction.answers_open_question:
             self._answer_follow_up(target, extraction)
-        self._save(extraction, ai)
+        self._process(extraction, ai)
         if not self._result.cards:
             self._notice("산책, 병원, 미용, 건강 메모, 몸무게, 일정을 글로 남길 수 있어요.")
         return self._result
@@ -147,12 +173,102 @@ class Recorder:
                 ExtractedSchedule.model_validate(fields).model_copy(update={"starts_on": day})
             )
 
-    def answer_with_button(self, choice: str) -> Recorded:
+    # --- 다른 이름 ---
+
+    def _learn(self, name: str, status: NameStatus) -> None:
+        self._names[name_key(name)] = status
+        self._result.pet_names[name_key(name)] = status
+
+    def _split_by_pet(self, extraction: RecordExtraction) -> dict[str, RecordExtraction]:
+        """등록된 아이의 기록만 extraction에 남기고, 누구인지 모르는 기록은 이름별로 나눠 준다."""
+        pet_name = self._pet.name
+        for name in extraction.others_pets:
+            # 이미 답한 이름은 바꾸지 않는다. 친구 강아지와 이름이 같을 수도 있다.
+            if not is_same_name(name, pet_name) and name_key(name) not in self._names:
+                self._learn(name, "other")
+        held: dict[str, RecordExtraction] = {}
+
+        def is_own(name: str | None) -> bool:
+            if not name or is_same_name(name, pet_name):
+                return True
+            status = self._names.get(name_key(name))
+            if status is None:
+                held.setdefault(name, RecordExtraction())
+            elif status != "mine":
+                self._skipped.setdefault(name, status)
+            return status == "mine"
+
+        for kind in ("activities", "health_notes", "schedules"):
+            items = getattr(extraction, kind)
+            own = [item for item in items if is_own(item.other_name)]
+            for item in items:
+                if item.other_name in held:
+                    getattr(held[item.other_name], kind).append(item)
+            setattr(extraction, kind, own)
+        weight = extraction.weight
+        if weight and not is_own(weight.other_name):
+            if weight.other_name in held:
+                held[weight.other_name].weight = weight
+            extraction.weight = None
+        return held
+
+    def _process(self, extraction: RecordExtraction, ai: AiServices) -> None:
+        """등록된 아이의 기록은 저장하고, 누구인지 모르는 이름은 한 번만 묻는다."""
+        held = self._split_by_pet(extraction)
+        self._save(extraction, ai, can_ask=not held)
+        if held and self._conversation.state == "idle":
+            self._ask_who(held)
+        elif not self._result.cards:
+            for name, status in self._skipped.items():
+                self._result.cards.append(cards.not_saved_for(self._pet.name, name, status))
+            if not self._skipped and extraction.others_pets:
+                name = extraction.others_pets[0]
+                self._result.cards.append(cards.not_saved_for(self._pet.name, name, "other"))
+
+    def _ask_who(self, held: dict[str, RecordExtraction]) -> None:
+        name = min(held, key=self._message.content.find)  # 글에 먼저 나온 이름부터 묻는다.
+        self._learn(name, "asked")
+        actions = self._actions(
+            ("yes", f"네, {self._pet.name} 맞아요"), cancel="아니요, 다른 아이예요"
+        )
+        fields = {
+            "name": name,
+            "records": [records.model_dump(mode="json") for records in held.values()],
+        }
+        card = cards.ask_other_pet(self._pet.name, name, actions)
+        self._wait_for_answer("other_pet", fields, "pet", card)
+
+    def _answer_who(
+        self, name: str, status: NameStatus, pending: dict[str, Any] | None, ai: AiServices
+    ) -> None:
+        """답을 기억하고, 묻느라 저장하지 않은 기록이 있으면 이어서 처리한다."""
+        self._learn(name, status)
+        self._result.cards.append(cards.name_learned(self._pet.name, name, status == "mine"))
+        if not pending:
+            return
+        # 처음 보낸 글의 기록이므로 날짜도 그 글을 보낸 때를 기준으로 한다.
+        self._message = self._session.get_one(Message, uuid.UUID(pending["source_message_id"]))
+        self._is_late = True
+        self._now = self._message.created_at
+        self._today = self._now.astimezone(KST).date()
+        waiting = RecordExtraction()
+        for fields in pending["fields"]["records"]:
+            records = RecordExtraction.model_validate(fields)
+            waiting.activities += records.activities
+            waiting.health_notes += records.health_notes
+            waiting.schedules += records.schedules
+            waiting.weight = waiting.weight or records.weight
+        self._process(waiting, ai)
+
+    def answer_with_button(self, choice: str, ai: AiServices) -> Recorded:
         """되묻는 카드의 버튼으로 답한다. 버튼이 유효한지는 부른 쪽에서 확인한다."""
         pending = self._conversation.pending_payload
         self._conversation.state = "idle"
         self._conversation.pending_payload = None
-        if choice == "cancel":
+        if pending["type"] == "other_pet":
+            status: NameStatus = "mine" if choice == "yes" else "other"
+            self._answer_who(pending["fields"]["name"], status, pending, ai)
+        elif choice == "cancel":
             self._notice("저장하지 않았어요.")
         elif pending["type"] == "weight":
             self._save_pending_weight(pending, choice)
@@ -192,7 +308,7 @@ class Recorder:
 
     # --- 저장 ---
 
-    def _save(self, extraction: RecordExtraction, ai: AiServices) -> None:
+    def _save(self, extraction: RecordExtraction, ai: AiServices, *, can_ask: bool) -> None:
         # 앞으로 할 활동은 활동으로 세지 않고 일정으로 저장한다.
         future = [item for item in extraction.activities if self._is_future(item.occurred_on)]
         done = [item for item in extraction.activities if item not in future]
@@ -242,9 +358,17 @@ class Recorder:
         if extraction.search:
             self._search(extraction.search)
         self._save_schedules(extraction.schedules)
-        question = ask_follow_up(self._conversation, saved, notes)
-        if question:
+        # 질문은 한 번에 하나만 한다.
+        if can_ask and (question := ask_follow_up(self._conversation, saved, notes)):
             self._result.cards.append(question)
+
+    def _first_index(self, model: type[Activity] | type[HealthNote]) -> int:
+        if not self._is_late:
+            return 0
+        last = self._session.scalar(
+            select(func.max(model.item_index)).where(model.source_message_id == self._message.id)
+        )
+        return max((last or 0) + 1, _LATE_INDEX)
 
     def _save_activities(self, items: list[ExtractedActivity]) -> list[Activity]:
         saved: list[Activity] = []
@@ -254,7 +378,14 @@ class Recorder:
             if items:
                 self._result.intents.append("activity")
             return []
-        for index, item in enumerate(items):
+        photo_posts: list[FeedPost] = []
+        if self._is_late and items:
+            # 사진과 함께 보낸 글이면 새 게시물을 만들지 않고 그 사진에 연결한다.
+            if uploads.add_late_activities(self._session, self._message.id, items):
+                self._result.intents.append("activity")
+                return []
+            photo_posts = uploads.photo_posts_without_activity(self._session, self._message.id)
+        for index, item in enumerate(items, self._first_index(Activity)):
             activity = activities.add_from_message(
                 self._session,
                 user=self._user,
@@ -266,7 +397,10 @@ class Recorder:
             )
             # 활동이 여러 개면 같은 글을 되풀이하지 않고 각 활동의 내용을 쓴다.
             content = self._message.content if len(items) == 1 else item.description or item.title
-            feed.add_text_post(self._session, activity, content, item.tags)
+            if photo_posts:
+                feed.link_activity(self._session, photo_posts.pop(0), activity, item.tags)
+            else:
+                feed.add_text_post(self._session, activity, content, item.tags)
             saved.append(activity)
             self._result.cards.append(cards.saved_activity(activity))
         if saved:
@@ -275,7 +409,7 @@ class Recorder:
 
     def _save_notes(self, extraction: RecordExtraction) -> list[HealthNote]:
         saved: list[HealthNote] = []
-        for index, item in enumerate(extraction.health_notes):
+        for index, item in enumerate(extraction.health_notes, self._first_index(HealthNote)):
             if self._is_future(item.noted_on):
                 self._notice("앞으로의 날짜로는 건강 메모를 저장할 수 없어요.")
                 continue
@@ -388,12 +522,11 @@ class Recorder:
         )
         self._result.cards.append(cards.search_results(conditions, post_ids, more is not None))
 
-    def _actions(self, *choices: tuple[str, str]) -> list[CardAction]:
+    def _actions(self, *choices: tuple[str, str], cancel: str = "취소") -> list[CardAction]:
         """버튼 ID에 질문을 구분하는 값을 붙여, 지나간 카드의 버튼은 쓰지 못하게 한다."""
-        token = self._message.id.hex[-12:]
         return [
-            CardAction(id=f"{name}.{token}", label=label)
-            for name, label in (*choices, ("cancel", "취소"))
+            CardAction(id=f"{name}.{self._token}", label=label)
+            for name, label in (*choices, ("cancel", cancel))
         ]
 
     def _wait_for_answer(self, kind: str, fields: Any, missing: str, card: Card) -> None:

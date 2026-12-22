@@ -209,7 +209,12 @@ def _reply(
 ) -> schemas.ChatReply:
     user_message.intents = recorded.intents
     assistant_message = add_reply(
-        session, conversation, recorded.cards, after=now, sources=recorded.sources
+        session,
+        conversation,
+        recorded.cards,
+        after=now,
+        sources=recorded.sources,
+        pet_names=recorded.pet_names,
     )
 
     user_out, assistant_out = _to_schemas(session, [user_message, assistant_message])
@@ -221,7 +226,7 @@ def _reply(
 
 
 def press_action(
-    session: Session, user: User, conversation_id: uuid.UUID, action_id: str
+    session: Session, user: User, conversation_id: uuid.UUID, action_id: str, ai: AiServices
 ) -> schemas.ChatReply:
     """되묻는 카드의 버튼으로 답한다. 누른 버튼의 이름을 보호자의 말로 남긴다."""
     conversation = owned_conversation(session, user, conversation_id, lock=True)
@@ -247,5 +252,5 @@ def press_action(
         conversation=conversation,
         message=message,
         now=now,
-    ).answer_with_button(action_id.partition(".")[0])
+    ).answer_with_button(action_id.partition(".")[0], ai)
     return _reply(session, conversation, message, recorded, now)

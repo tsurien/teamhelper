@@ -46,7 +46,12 @@ class RecordContext(BaseModel):
     last_search: SearchConditions | None = None
 
 
-class ExtractedActivity(BaseModel):
+class _OwnRecord(BaseModel):
+    # 등록된 이름과 다르고 누구인지 알 수 없는 이름으로 말한 기록이면 그 이름. 저장하기 전에 확인한다.
+    other_name: str | None = None
+
+
+class ExtractedActivity(_OwnRecord):
     activity_type: ActivityType
     title: str = Field(max_length=60)
     description: str | None = None
@@ -56,19 +61,19 @@ class ExtractedActivity(BaseModel):
     tags: list[str] = Field(default_factory=list)  # 글에 나온 장소·사물·상황
 
 
-class ExtractedHealthNote(BaseModel):
+class ExtractedHealthNote(_OwnRecord):
     note_type: Literal["symptom", "medication", "other"]
     content: str
     noted_on: date | None = None
 
 
-class ExtractedWeight(BaseModel):
+class ExtractedWeight(_OwnRecord):
     value: Decimal
     unit: Literal["kg", "g"] | None  # 단위를 말하지 않았으면 None. 추측하지 않고 되묻는다.
     measured_on: date | None = None
 
 
-class ExtractedSchedule(BaseModel):
+class ExtractedSchedule(_OwnRecord):
     """앞으로의 일정. 하루에 두 번이면 시각마다 나눠 2개로 준다."""
 
     title: str = Field(max_length=60)
@@ -91,6 +96,8 @@ class RecordExtraction(BaseModel):
     weight: ExtractedWeight | None = None
     question: KnowledgeQuestion | None = None
     schedules: list[ExtractedSchedule] = Field(default_factory=list)
+    # 남의 동물인 것이 분명한 이름이나 말("초코", "친구 강아지"). 그 기록은 위에 넣지 않는다.
+    others_pets: list[str] = Field(default_factory=list)
     # 사진·기록 찾기. 이어서 찾는 말이면 이전 조건까지 합친 전체 조건을 준다.
     search: SearchConditions | None = None
     # 진단, 처방, 투약량을 정해 달라는 요청. 답하지 않고 병원에 묻도록 안내한다.

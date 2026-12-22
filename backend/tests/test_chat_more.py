@@ -2,27 +2,33 @@
 
 import io
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, time, timedelta
 from typing import Any
 
 import httpx
 import pytest
 from PIL import Image
-from sqlalchemy import select
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from app.activities.models import Activity
 from app.ai import korean_rules as rules
 from app.ai.fakes import fake_ai_services
 from app.ai.provider import get_ai_services
-from app.ai.schemas import ExtractedActivity, ExtractedSchedule, RecordExtraction
+from app.ai.schemas import ExtractedActivity, ExtractedSchedule, RecordContext, RecordExtraction
 from app.chat import voice
 from app.core.clock import today_kst
 from app.core.config import get_settings
+from app.core.jobs import JobContext
+from app.core.models import Job
 from app.core.schemas import SearchConditions
+from app.core.storage import LocalStorage
 from app.feed.images import clean_image
 from app.health.models import HealthNote
 from app.main import app
 from app.schedules.models import Schedule
+from app.worker import run_pending
 from tests.conftest import Member
 
 TODAY = date(2026, 12, 22)  # 화요일
@@ -400,3 +406,193 @@ def test_taken_date_is_read_from_photo(text: str, expected: date | None):
     cleaned = clean_image(output.getvalue())
     assert cleaned.taken_on == expected
     assert not Image.open(io.BytesIO(cleaned.original)).getexif()
+
+
+# --- 등록된 이름과 다른 이름 ---
+
+
+def _named(new_member: Callable[..., Member], name: str) -> Member:
+    member = new_member(with_pet=False)
+    body = {"name": name, "species": "dog", "age_value": 2, "age_unit": "year"}
+    member.pet_id = member.post("/pets", body).json()["id"]
+    return member
+
+
+def _saved_counts(db: Session, member: Member) -> tuple[int, int]:
+    db.expire_all()
+    activities = db.scalars(select(Activity).where(Activity.pet_id == member.pet_id)).all()
+    weights = member.get(f"/pets/{member.pet_id}/weights").json()["items"]
+    return len(activities), len(weights)
+
+
+_OTHER = "초코 오늘 30분 산책했고 몸무게 4.5kg이야"
+
+
+def test_other_name_is_asked_before_saving(new_member: Callable[..., Member], db: Session):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    reply = member.say(talk, _OTHER)
+    [card] = _cards(reply)
+    assert card["title"] == "말씀하신 초코가 트러플인가요?"
+    assert card["body"].startswith("등록된 아이는 트러플이에요.")
+    labels = [item["label"] for item in card["actions"]]
+    assert labels == ["네, 트러플 맞아요", "아니요, 다른 아이예요"]
+    assert reply["conversation_state"] == "awaiting_clarification"
+    assert _saved_counts(db, member) == (0, 0)
+
+    yes = _press(member, talk, card["actions"][0]["id"])
+    assert yes.status_code == 200, yes.text
+    assert _saved_counts(db, member) == (1, 1)
+    activity = db.scalars(select(Activity).where(Activity.pet_id == member.pet_id)).one()
+    assert activity.raw_text == _OTHER
+
+
+@pytest.mark.parametrize(("answer", "count"), [("응", 1), ("네 맞아요!", 1), ("아니요", 0)])
+def test_other_name_can_be_answered_in_words(
+    new_member: Callable[..., Member], db: Session, answer: str, count: int
+):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    member.say(talk, _OTHER)
+    assert member.say(talk, answer)["conversation_state"] == "idle"
+    assert _saved_counts(db, member) == (count, count)
+
+
+@pytest.mark.parametrize("name", [None, "플이", "트러플이", "트 러플"])
+def test_same_pet_is_saved_without_asking(
+    new_member: Callable[..., Member], db: Session, name: str | None
+):
+    member = _named(new_member, "트러플")
+
+    class Extractor:
+        def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+            walk = ExtractedActivity(activity_type="walk", title="산책", other_name=name)
+            return RecordExtraction(activities=[walk])
+
+    app.dependency_overrides[get_ai_services] = lambda: replace(
+        fake_ai_services(), record_extractor=Extractor()
+    )
+    try:
+        assert _cards(member.say(member.talk(), "산책했어"))[0]["kind"] == "saved"
+    finally:
+        del app.dependency_overrides[get_ai_services]
+    assert _saved_counts(db, member)[0] == 1
+
+
+def test_another_pet_is_not_saved(new_member: Callable[..., Member], db: Session):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    [card] = _cards(member.say(talk, _OTHER))
+    [notice] = _cards(_press(member, talk, card["actions"][1]["id"]).json())
+    assert notice["body"] == "지금은 등록한 트러플의 기록만 남길 수 있어요."
+    # 새 대화에서도 다시 묻지 않고 저장하지 않는다.
+    [again] = _cards(member.say(member.talk(), _OTHER))
+    assert (again["kind"], again["title"]) == ("notice", "초코 이야기는 저장하지 않았어요")
+    assert _saved_counts(db, member) == (0, 0)
+
+
+def test_answered_name_is_remembered_in_new_conversations(
+    new_member: Callable[..., Member], db: Session
+):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    member.say(talk, "초코 산책했어")
+    member.say(talk, "응")
+    cards = _cards(member.say(member.talk(), "초코 몸무게 4.5kg이야"))
+    assert [card["kind"] for card in cards] == ["saved"]
+    # 잘못 답했으면 말로 바로잡는다.
+    member.say(talk, "초코는 트러플 아니야")
+    assert _cards(member.say(talk, "초코 산책했어"))[0]["kind"] == "notice"
+    assert _saved_counts(db, member) == (1, 1)
+
+
+def test_unanswered_name_is_asked_once_per_conversation(new_member: Callable[..., Member]):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    assert _cards(member.say(talk, "초코 산책했어"))[0]["kind"] == "question"
+    [card] = _cards(member.say(talk, "초코 미용했어"))
+    assert card["kind"] == "notice" and "초코는 트러플이야" in card["body"]
+    member.say(talk, "초코는 트러플이야")
+    assert _cards(member.say(talk, "초코 미용했어"))[0]["kind"] == "saved"
+    other = _named(new_member, "트러플")
+    assert _cards(other.say(other.talk(), "초코 산책했어"))[0]["kind"] == "question"
+
+
+def test_friends_pet_is_neither_asked_nor_saved(new_member: Callable[..., Member], db: Session):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    [card] = _cards(member.say(talk, "친구 강아지 초코 산책했고 4.5kg이래"))
+    assert card["kind"] == "notice"
+    assert _cards(member.say(talk, "초코 미용했어"))[0]["kind"] == "notice"
+    assert _saved_counts(db, member) == (0, 0)
+    assert _cards(member.say(talk, "친구 강아지랑 산책했어"))[0]["kind"] == "saved"
+
+
+def test_own_record_is_saved_with_others_in_one_message(
+    new_member: Callable[..., Member], db: Session
+):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    reply = member.say(talk, "트러플 산책했어. 초코 몸무게 4.5kg이야. 콩이 미용했어")
+    assert [card["kind"] for card in _cards(reply)] == ["saved", "question"]
+    assert _saved_counts(db, member) == (1, 0)
+    # 모르는 이름이 둘이면 하나씩 묻는다.
+    yes = _press(member, talk, _cards(reply)[1]["actions"][0]["id"]).json()
+    assert [card["kind"] for card in _cards(yes)] == ["notice", "saved", "question"]
+    assert _cards(yes)[2]["title"] == "말씀하신 콩이가 트러플인가요?"
+    member.say(talk, "응")
+    assert _saved_counts(db, member) == (2, 1)
+    talk = member.talk()
+    assert _cards(member.say(talk, "얘는 트러플이야"))[0]["kind"] == "notice"
+    kinds = [card["kind"] for card in _cards(member.say(talk, "친구 강아지가 포도 먹었어"))]
+    assert kinds == ["warning"]
+
+
+def test_food_warning_is_not_held_with_the_other_name(new_member: Callable[..., Member]):
+    member = _named(new_member, "트러플")
+    kinds = [
+        card["kind"] for card in _cards(member.say(member.talk(), "콩이가 산책하다 포도 먹었어"))
+    ]
+    assert kinds == ["warning", "question"]
+
+
+def test_food_with_a_common_pet_name_is_not_a_pet(new_member: Callable[..., Member]):
+    member = _named(new_member, "트러플")
+    cards = _cards(member.say(member.talk(), "두부 조금 먹고 산책했어"))
+    assert cards[0]["kind"] == "saved"
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+def test_other_name_with_photos_becomes_one_post(
+    answer_first: bool,
+    new_member: Callable[..., Member],
+    db: Session,
+    engine: Engine,
+    storage: LocalStorage,
+):
+    member = _named(new_member, "트러플")
+    db.execute(update(Job).where(Job.status.in_(["queued", "running"])).values(status="failed"))
+    db.commit()
+    image = io.BytesIO()
+    Image.new("RGB", (64, 32), "white").save(image, "JPEG")
+    files = [("files", ("0.jpg", image.getvalue()))]
+    upload = member.send("POST", f"/pets/{member.pet_id}/photo-uploads", files=files).json()
+    talk = member.talk()
+    body = {"content": _OTHER, "input_source": "text", "photo_upload_id": upload["id"]}
+    reply = member.post(f"/conversations/{talk}/messages", body)
+    assert reply.status_code == 200, reply.text
+    assert [card["kind"] for card in _cards(reply.json())] == ["photo_review", "question"]
+    assert _saved_counts(db, member) == (0, 0)
+
+    # 사진 처리보다 먼저 답하든 나중에 답하든 게시물은 하나이고 활동이 연결된다.
+    context = JobContext(ai=fake_ai_services(), storage=storage)
+    if answer_first:
+        member.say(talk, "응")
+        run_pending(engine, context)
+    else:
+        run_pending(engine, context)
+        member.say(talk, "응")
+    assert _saved_counts(db, member) == (1, 1)
+    [post] = member.get(f"/pets/{member.pet_id}/feed").json()["items"]
+    assert (len(post["photos"]), post["content"]) == (1, _OTHER)
+    assert post["activity"] is not None

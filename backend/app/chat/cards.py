@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from app.activities.models import Activity
 from app.ai.schemas import KnowledgeHit
+from app.chat.pet_names import NameStatus
 from app.chat.schemas import Card, CardAction, CardDetail, CardKind
 from app.core.clock import KST
 from app.core.schemas import Ref, SearchConditions
@@ -151,6 +152,42 @@ def ask_weight_unit(value: Decimal, actions: list[CardAction]) -> Card:
 
 def ask_schedule_date(question: str, actions: list[CardAction]) -> Card:
     return _card("question", question, actions=actions)
+
+
+def _josa(word: str, final: str, no_final: str) -> str:
+    """마지막 글자에 받침이 있으면 final, 없으면 no_final을 붙인다."""
+    last = word[-1:]
+    has_final = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+    return word + (final if has_final else no_final)
+
+
+def not_saved_for(pet_name: str, other: str, status: NameStatus) -> Card:
+    """등록하지 않은 동물의 이야기라 저장하지 않았다고 알려 준다. 묻지는 않는다."""
+    if status == "asked":
+        hint = f"{_josa(other, '은', '는')} {_josa(pet_name, '이야', '야')}"
+        body = f"{pet_name} 이야기라면 “{hint}”라고 알려 주세요."
+    else:
+        body = f"지금은 등록한 {pet_name}의 기록만 남길 수 있어요."
+    return notice(f"{other} 이야기는 저장하지 않았어요", body)
+
+
+def name_learned(pet_name: str, other: str, is_mine: bool) -> Card:
+    if is_mine:
+        return notice(f"이제 {_josa(other, '이라고', '라고')} 해도 {pet_name}의 기록으로 남길게요")
+    return notice(
+        f"알겠어요. 앞으로 {other} 이야기는 묻지 않고 저장하지 않을게요",
+        f"지금은 등록한 {pet_name}의 기록만 남길 수 있어요.",
+    )
+
+
+def ask_other_pet(pet_name: str, other: str, actions: list[CardAction]) -> Card:
+    return _card(
+        "question",
+        f"말씀하신 {_josa(other, '이', '가')} {pet_name}인가요?",
+        body=f"등록된 아이는 {_josa(pet_name, '이에요', '예요')}. "
+        f"맞으면 {pet_name}의 기록으로 저장할게요.",
+        actions=actions,
+    )
 
 
 def follow_up(target: Ref, question: str) -> Card:

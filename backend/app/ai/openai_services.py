@@ -63,6 +63,18 @@ schedules - things planned for the FUTURE or repeating.
 - rrule uses only FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY (weekly),
   BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and set ends_on to the last day.
 - Several times a day become several schedules, one per time.
+Whose record: the owner has one registered pet, called pet_name.
+- others_pets: when the text itself makes clear that an animal belongs to someone else (친구 강아지 초코,
+  옆집 고양이), put its name, or the words used if it has no name, here. Extract NO activity, health_note,
+  weight or schedule about that animal.
+- other_name (on each record): when a record is about an animal called by a clearly different name and the
+  text does not say whose it is, still extract it and put that name here. pet_name 트러플, "초코 오늘
+  산책했고 4.5kg" -> other_name 초코 on both records.
+- other_name is null when no name was said, when the registered pet also did it (초코랑 산책했어), when the
+  word is a person, place, toy or food (초코 먹었어 is chocolate), or when it is a nickname, a misspelling
+  or a general word for the registered pet (우리 애기, 댕댕이, 강아지, a part of pet_name).
+- "트러플은 산책했고 초코는 4.5kg이야" -> the walk has other_name null, the weight has other_name 초코.
+  If two weights are said, use the registered pet's.
 question - a question about whether a food is dangerous, or what a disease is. category food or disease,
   subject is the plain noun (포도, 기관지염). ate is true if the pet ate it or probably ate it; then also
   add a health_note of type other. Eating a food that is normally safe for pets (사료, 간식, 사과, 당근)
@@ -71,7 +83,8 @@ search - the owner wants to find old photos or posts. Fill the full set of condi
   given and the message narrows it ("그중에"), merge it with the new words. Put places and things in
   keywords, not in tags. Do not create records.
 asks_medical_advice - true when asked to diagnose, prescribe, or decide a dose. Do not answer.
-answers_open_question - true when open_question is given and the message answers it. Then do not repeat
+answers_open_question - true when open_question is given and the message answers it (not when it is only
+  about another animal). Then do not repeat
   the answer as a new activity or health_note.
 answer_date - the date given as an answer when open_question asks for a schedule date.
 A greeting or unrelated message gives empty results.

@@ -73,6 +73,14 @@ _ASKED_WORD = re.compile(
     r"([가-힣]+)\s+(?:(?:조금|좀|많이|매일|가끔)\s+)?(?:먹어도|먹여도|먹이면|먹으면|줘도|주면)"
 )
 _NOT_FOOD = re.compile(r"^(강아지|고양이|반려|우리|얘|애|아이|이거|그거|저거|이것|그것|뭐|뭘)|약$")
+# 등록된 이름이 아닌데 문장 첫머리에 나오면 다른 동물로 보는 흔한 이름. "초코 먹었어"는 음식이다.
+_COMMON_NAMES = "초코|코코|콩이|보리|두부|몽이|해피|까미|뽀삐"
+_OTHER_NAME = re.compile(rf"^\s*({_COMMON_NAMES})(?:이가|가|는|은|도)?\s(?!.{{0,6}}먹)")
+# "친구 강아지랑 산책했어"는 등록된 아이의 산책이다.
+_OTHERS_PET = re.compile(
+    r"(?:친구|이웃|옆집|앞집|윗집|지인|사촌|동생|언니|누나|오빠|형)(?:네|의|이)?\s*"
+    rf"(?:강아지|고양이|개|댕댕이)(?:\s*({_COMMON_NAMES}))?(?!\S*(?:랑|하고|와|과)\s)"
+)
 _ADVICE = re.compile(
     r"(약|용량|처방|투약).*(더|얼마|몇|줄여|늘려|끊|먹여도|먹이면)|무슨\s*병|어떤\s*병|진단해"
 )
@@ -138,14 +146,29 @@ class FakeRecordExtractor:
         if question and not question.ate:
             return RecordExtraction(question=question)
 
-        schedules, rest = [], []
+        # 문장마다 누구 이야기인지 나눈다. 이름이 없으면(None) 등록된 아이의 기록이다.
+        others_pets: list[str] = []
+        by_name: dict[str | None, list[str]] = {None: []}
         for sentence in re.split(r"(?<=[.!?\n])\s+", text):
-            found = rules.find_schedules(sentence, context.today)
-            schedules += found
-            if not found:
-                rest.append(sentence)
-        result = self._records(" ".join(rest), context)
-        result.schedules, result.question = schedules, question
+            is_own = context.pet_name in sentence
+            if not is_own and (friend := _OTHERS_PET.search(sentence)):
+                others_pets.append(friend[1] or friend[0])
+                continue
+            named = None if is_own else _OTHER_NAME.search(sentence)
+            by_name.setdefault(named[1] if named else None, []).append(sentence)
+        result = self._records_of(by_name.pop(None), context)
+        for name, sentences in by_name.items():
+            found = self._records_of(sentences, context)
+            for item in (*found.activities, *found.health_notes, *found.schedules):
+                item.other_name = name
+            result.activities += found.activities
+            result.health_notes += found.health_notes
+            result.schedules += found.schedules
+            if found.weight and not result.weight:
+                found.weight.other_name = name
+                result.weight = found.weight
+        schedules, result.question = result.schedules, question
+        result.others_pets = others_pets
         if context.open_question and "언제인가요" in context.open_question:
             result.answer_date = rules.find_date(text, context.today, future=True)
         if question:
@@ -154,8 +177,15 @@ class FakeRecordExtractor:
                 item for item in result.activities if item.activity_type != "other"
             ]
             result.health_notes = [
-                ExtractedHealthNote(note_type="other", content=text, noted_on=day)
+                ExtractedHealthNote(
+                    note_type="other",
+                    content=text,
+                    noted_on=day,
+                    other_name=next(iter(by_name), None),
+                )
             ]
+            if others_pets:
+                result.health_notes = []
         has_record = bool(
             schedules
             or result.health_notes
@@ -164,12 +194,24 @@ class FakeRecordExtractor:
         )
         says_how_long = re.search(r"\d+\s*(분|시간)", text) is not None
         result.answers_open_question = context.open_question is not None and (
-            says_how_long or not (has_record or "?" in text or context.pet_name in text)
+            says_how_long
+            or not (has_record or others_pets or "?" in text or context.pet_name in text)
         )
         if result.answers_open_question:  # 답을 새 일상 기록으로 한 번 더 저장하지 않는다.
             result.activities = [
                 item for item in result.activities if item.activity_type != "other"
             ]
+        return result
+
+    def _records_of(self, sentences: list[str], context: RecordContext) -> RecordExtraction:
+        schedules, rest = [], []
+        for sentence in sentences:
+            found = rules.find_schedules(sentence, context.today)
+            schedules += found
+            if not found:
+                rest.append(sentence)
+        result = self._records(" ".join(rest), context)
+        result.schedules = schedules
         return result
 
     def _records(self, text: str, context: RecordContext) -> RecordExtraction:

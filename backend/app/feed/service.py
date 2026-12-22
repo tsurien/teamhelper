@@ -18,6 +18,17 @@ def add_ai_tags(session: Session, post: FeedPost, tags: Iterable[str]) -> None:
     session.add_all(FeedPostTag(post_id=post.id, tag=name, origin="ai") for name in kept)
 
 
+def link_activity(
+    session: Session, post: FeedPost, activity: Activity, tags: Iterable[str]
+) -> None:
+    """사진 게시물을 먼저 저장한 뒤에 확인한 활동을 같은 게시물에 연결한다."""
+    post.activity_id = activity.id
+    post.activity_date = activity.occurred_on
+    post.activity_date_source = activity.date_source
+    session.flush()
+    add_ai_tags(session, post, tags)
+
+
 def add_text_post(
     session: Session, activity: Activity, content: str, tags: Iterable[str] = ()
 ) -> FeedPost:

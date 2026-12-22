@@ -19,7 +19,7 @@ from app.core.storage import FileStorage
 from app.feed import schemas
 from app.feed.images import clean_image
 from app.feed.models import FeedPost, Photo, UploadBatch
-from app.feed.proposal import Proposal, SpokenActivity, read_proposal, write_proposal
+from app.feed.proposal import Proposal, SpokenActivity, place_spoken, read_proposal, write_proposal
 from app.feed.saving import GroupToSave, save_groups
 from app.feed.views import photo_view, post_views
 from app.pets.models import Pet
@@ -105,6 +105,37 @@ def hold_activities(
     write_proposal(batch, Proposal(activities=spoken))
     session.flush()
     request_grouping(session, batch)
+
+
+def add_late_activities(
+    session: Session, message_id: uuid.UUID, activities: Sequence[ExtractedActivity]
+) -> bool:
+    """되물은 뒤에 확인한 활동을 아직 저장하지 않은 사진 묶음에 더한다. 넣었으면 True."""
+    batch = session.scalar(
+        select(UploadBatch).where(UploadBatch.message_id == message_id).with_for_update()
+    )
+    if batch is None or batch.status not in _OPEN:
+        return False
+    proposal = read_proposal(batch)
+    proposal.activities += [SpokenActivity(**item.model_dump()) for item in activities]
+    if proposal.groups:
+        place_spoken(proposal)
+    write_proposal(batch, proposal)
+    session.flush()
+    return True
+
+
+def photo_posts_without_activity(session: Session, message_id: uuid.UUID) -> list[FeedPost]:
+    has_photo = select(Photo.id).where(Photo.post_id == FeedPost.id).exists()
+    return list(
+        session.scalars(
+            select(FeedPost)
+            .where(
+                FeedPost.source_message_id == message_id, FeedPost.activity_id.is_(None), has_photo
+            )
+            .order_by(FeedPost.item_index)
+        )
+    )
 
 
 def request_grouping(session: Session, batch: UploadBatch) -> None:

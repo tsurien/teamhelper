@@ -43,3 +43,30 @@ def read_proposal(batch: UploadBatch) -> Proposal:
 
 def write_proposal(batch: UploadBatch, proposal: Proposal) -> None:
     batch.proposal = proposal.model_dump(mode="json")
+
+
+def place_spoken(proposal: Proposal) -> None:
+    """글에서 말한 활동을 활동이 비어 있는 사진 그룹에 연결한다.
+
+    사진을 나눈 AI가 활동을 못 찾아도, 한 번에 보낸 사진과 글이 게시물 두 개로 갈라지지 않는다.
+    """
+    only_one = len(proposal.groups) == 1
+    waiting = [item for item in proposal.activities if not item.in_group]
+    for item in sorted(waiting, key=lambda item: item.activity_type == "other"):
+        # 그룹이 여럿이면 글이 있는 그룹에만 제안한다. 보호자가 확인하면서 바꿀 수 있다.
+        group = next(
+            (
+                group
+                for group in proposal.groups
+                if group.activity_type is None and (only_one or group.content)
+            ),
+            None,
+        )
+        if group:
+            item.in_group = True
+            group.activity_type = item.activity_type
+            group.activity_key = f"g{group.group_no}"
+            if item.occurred_on:
+                group.activity_date, group.activity_date_source = item.occurred_on, "user"
+        elif only_one and item.activity_type == "other":
+            item.in_group = True  # 전체 글이 이미 사진 게시물에 있다.

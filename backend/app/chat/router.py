@@ -146,6 +146,7 @@ def press_action(
     request: Request,
     user: CurrentUser,
     session: SessionDep,
+    ai: AiDep,
 ) -> JSONResponse:
     request_hash = hash_request("POST", request.url.path, body.model_dump_json().encode())
     return run_once(
@@ -153,5 +154,5 @@ def press_action(
         user.id,
         idempotency_key,
         request_hash,
-        lambda tx: (200, service.press_action(tx, user, conversation_id, body.action_id)),
+        lambda tx: (200, service.press_action(tx, user, conversation_id, body.action_id, ai)),
     ).to_response()
