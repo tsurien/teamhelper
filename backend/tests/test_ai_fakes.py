@@ -5,12 +5,11 @@ from datetime import date
 
 import pytest
 
-from app.ai.fakes import FakePhotoReviewer, FakePrivacyChecker
+from app.ai.fakes import FakePhotoReviewer, FakePrivacyChecker, fake_ai_services
 from app.ai.interfaces import EMBEDDING_DIMENSIONS
-from app.ai.provider import get_ai_services
 from app.ai.schemas import PhotoInput, RawDocumentImage, RecordContext
 
-ai = get_ai_services()
+ai = fake_ai_services()
 CONTEXT = RecordContext(today=date(2026, 12, 20), pet_name="초코", species="dog")
 
 

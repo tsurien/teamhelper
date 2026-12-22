@@ -1,4 +1,4 @@
-"""API가 쓸 AI를 고르는 곳. 실제 AI가 준비되면 여기만 하나씩 바꾼다."""
+"""API가 쓸 AI를 고르는 곳. OPENAI_API_KEY가 없으면 낱말만 찾는 가짜 AI로 동작한다."""
 
 from dataclasses import replace
 from functools import lru_cache
@@ -6,9 +6,19 @@ from typing import Annotated
 
 from fastapi import Depends
 
+from app.ai import local_ocr
 from app.ai.fakes import fake_ai_services
 from app.ai.interfaces import AiServices
+from app.ai.openai_client import OpenAiClient
 from app.ai.openai_embedder import OpenAiEmbedder
+from app.ai.openai_services import (
+    OpenAiAlbumWriter,
+    OpenAiMedicalExtractor,
+    OpenAiPhotoGrouper,
+    OpenAiPhotoReviewer,
+    OpenAiRecordExtractor,
+    OpenAiSearchParser,
+)
 from app.core.config import get_settings
 
 
@@ -16,13 +26,31 @@ from app.core.config import get_settings
 def get_ai_services() -> AiServices:
     services = fake_ai_services()
     settings = get_settings()
-    if settings.openai_api_key:
+    has_ocr = local_ocr.is_available()
+    if has_ocr:
         services = replace(
             services,
-            embedder=OpenAiEmbedder(
-                settings.openai_api_key.get_secret_value(), settings.embedding_model
-            ),
+            document_masker=local_ocr.LocalDocumentMasker(),
+            privacy_checker=local_ocr.LocalPrivacyChecker(),
+            medical_extractor=local_ocr.LocalMedicalExtractor(),
         )
+    if settings.openai_api_key is None:
+        return services
+
+    key = settings.openai_api_key.get_secret_value()
+    client = OpenAiClient(key, settings.ai_model)
+    services = replace(
+        services,
+        record_extractor=OpenAiRecordExtractor(client),
+        search_parser=OpenAiSearchParser(client),
+        photo_reviewer=OpenAiPhotoReviewer(client),
+        photo_grouper=OpenAiPhotoGrouper(client),
+        album_writer=OpenAiAlbumWriter(client),
+        embedder=OpenAiEmbedder(key, settings.embedding_model),
+    )
+    # 서버 안에서 개인정보를 검사할 수 없으면 진료 문서를 외부로 보내지 않는다.
+    if has_ocr:
+        services = replace(services, medical_extractor=OpenAiMedicalExtractor(client))
     return services
 
 
