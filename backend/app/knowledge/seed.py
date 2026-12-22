@@ -1,0 +1,138 @@
+"""음식·질병 자료를 DB에 넣는다: python -m app.knowledge.seed
+
+자료는 seed_data.json에 있고, 원문을 옮기지 않고 한국어로 짧게 요약했다.
+여러 번 실행해도 같다. AI 키를 넣거나 빼면 임베딩이 달라지므로 다시 실행해야 한다.
+"""
+
+import json
+from datetime import date
+from pathlib import Path
+from typing import NamedTuple
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+import app.models  # noqa: F401  (모든 테이블을 등록한다)
+from app.ai.interfaces import Embedder
+from app.ai.openai_embedder import OpenAiEmbedder
+from app.ai.provider import get_ai_services
+from app.core.config import get_settings
+from app.core.db import get_engine
+from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+
+_DATA = Path(__file__).with_name("seed_data.json")
+_LICENSE = "원문을 옮기지 않고 사실만 요약함"
+# 수의사가 확인한 자료가 아니다. 서비스를 공개하기 전에 전문가 검수가 필요하다.
+_REVIEWER = "시연용 원문 대조 (수의사 검수 전)"
+_REVIEWED_ON = date(2026, 12, 22)
+_CORNELL = (
+    "https://www.vet.cornell.edu/departments-centers-and-institutes/riney-canine-health-center"
+)
+_MERCK = "https://www.merckvetmanual.com"
+
+
+class _SourcePage(NamedTuple):
+    org: str
+    url: str
+    # 원문에 연도와 월만 있으면 그달 1일로 적는다.
+    updated_on: date
+
+
+_SOURCES = {
+    "cornell-holiday": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/holiday-hazards-dogs",
+        date(2024, 12, 1),
+    ),
+    "fda-hazards": _SourcePage(
+        "미국 식품의약국(FDA)",
+        "https://www.fda.gov/animal-veterinary/animal-health-literacy/potentially-dangerous-items-your-pet",
+        date(2023, 2, 28),
+    ),
+    "akc-fruits": _SourcePage(
+        "미국 켄넬 클럽(AKC)",
+        "https://www.akc.org/expert-advice/nutrition/fruits-vegetables-dogs-can-and-cant-eat/",
+        date(2026, 12, 14),
+    ),
+    "merck-bronchitis": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheobronchitis-bronchitis-in-dogs",
+        date(2024, 9, 1),
+    ),
+    "merck-trachea": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheal-collapse-in-dogs",
+        date(2024, 9, 1),
+    ),
+    "merck-patella": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/musculoskeletal-system/arthropathies-and-related-disorders-in-small-animals/patellar-luxation-in-dogs-and-cats",
+        date(2025, 12, 1),
+    ),
+    "merck-heartworm": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/circulatory-system/heartworm-disease/heartworm-disease-in-dogs-cats-and-ferrets",
+        date(2026, 8, 1),
+    ),
+    "merck-pancreas": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/digestive-disorders-of-dogs/pancreatitis-and-other-disorders-of-the-pancreas-in-dogs",
+        date(2024, 12, 1),
+    ),
+}
+
+
+def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
+    """자료를 넣거나 고치고 개수를 준다. 자료 하나가 조각 하나이다."""
+    rows = json.loads(_DATA.read_text(encoding="utf-8"))
+    vectors = embedder.embed([f"{row['subject']} {row['content']}" for row in rows])
+    for row, vector in zip(rows, vectors, strict=True):
+        source = _SOURCES[row["source"]]
+        values = {
+            "category": row["category"],
+            "species": row["species"],
+            "subject": row["subject"],
+            "aliases": row["aliases"],
+            "title": row["title"],
+            "source_org": source.org,
+            "source_url": source.url,
+            "license_note": _LICENSE,
+            "source_updated_on": source.updated_on,
+            "review_status": "reviewed",
+            "reviewed_by": _REVIEWER,
+            "reviewed_on": _REVIEWED_ON,
+        }
+        document = session.scalar(
+            select(KnowledgeDocument).where(KnowledgeDocument.doc_key == row["doc_key"])
+        )
+        if document is None:
+            document = KnowledgeDocument(doc_key=row["doc_key"])
+            session.add(document)
+        for name, value in values.items():
+            setattr(document, name, value)
+        session.flush()
+        session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id))
+        session.add(
+            KnowledgeChunk(
+                document_id=document.id,
+                chunk_index=0,
+                content=row["content"],
+                embedding=vector,
+                embedding_model=embedding_model,
+            )
+        )
+    return len(rows)
+
+
+def main() -> None:
+    embedder = get_ai_services().embedder
+    is_real = isinstance(embedder, OpenAiEmbedder)
+    model = get_settings().embedding_model if is_real else "fake"
+    with Session(get_engine()) as session:
+        count = seed(session, embedder, model)
+        session.commit()
+    print(f"음식·질병 자료 {count}개를 넣었습니다 (임베딩: {model})")
+
+
+if __name__ == "__main__":
+    main()

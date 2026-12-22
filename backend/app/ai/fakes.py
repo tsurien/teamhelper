@@ -55,6 +55,19 @@ _NOTES: dict[str, Literal["symptom", "medication"]] = {
 }
 _TIMES: dict[str, TimeOfDay] = {"아침": "morning", "오후": "afternoon", "저녁": "evening"}
 _FOODS = ("포도", "초콜릿", "초코릿", "양파", "마늘", "자일리톨", "마카다미아", "카페인", "커피")
+# 물어볼 때만 자료를 찾는 음식. 먹었다는 말만으로는 경고하지 않는다.
+_ASKED_FOODS = (
+    "아보카도",
+    "사과",
+    "바나나",
+    "블루베리",
+    "당근",
+    "수박",
+    "딸기",
+    "오이",
+    "브로콜리",
+)
+_ASKED_FOODS += ("호박", "토마토", "체리", "버섯", "치즈", "삼겹살", "닭뼈", "맥주")
 _ADVICE = re.compile(
     r"(약|용량|처방|투약).*(더|얼마|몇|줄여|늘려|끊|먹여도|먹이면)|무슨\s*병|어떤\s*병|진단해"
 )
@@ -85,6 +98,10 @@ def _question(text: str, foods_text: str) -> KnowledgeQuestion | None:
         ate = re.search(r"먹었|먹은|먹어\s*버|삼켰|주워\s*먹", text) is not None
         if ate or "?" in text or "먹어도" in text:
             return KnowledgeQuestion(category="food", subject=food, ate=ate)
+    if "?" in text or "먹어도" in text:
+        food = next((word for word in _ASKED_FOODS if word in foods_text), None)
+        if food:
+            return KnowledgeQuestion(category="food", subject=food)
     if match := _DISEASE.search(text):
         subject = _PARTICLE.sub("", match[1])
         if len(subject) >= 2:

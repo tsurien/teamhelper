@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
@@ -15,6 +15,7 @@ from app.ai.provider import get_ai_services
 from app.chat.models import GuidanceEvent
 from app.health.models import HealthNote
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.seed import seed
 from app.main import app
 from tests.conftest import Member
 
@@ -167,3 +168,20 @@ def test_search_failure_still_warns_and_saves_records(member: Member, db: Sessio
     assert _count(db, Activity, member) == 1
     assert [card["kind"] for card in _cards(asked)] == ["notice"]
     assert {event.evidence_status for event in _events(db, member)} == {"error"}
+
+
+def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
+    count = seed(db, _embedder, "fake")
+    assert seed(db, _embedder, "fake") == count
+    db.commit()
+    assert db.scalar(select(func.count()).select_from(KnowledgeDocument)) == count
+    assert db.scalar(select(func.count()).select_from(KnowledgeChunk)) == count
+    talk = member.talk()
+    for question, words in {
+        "포도 먹어도 돼?": "포도와 건포도는 강아지에게 위험한 음식이에요",
+        "사과 먹어도 돼?": "사과는 강아지가 먹어도 되는 과일이에요",
+        "기관지염이 뭐야?": "기관지염은 숨이 지나는",
+        "슬개골 탈구가 뭐야?": "슬개골 탈구는 무릎뼈가",
+    }.items():
+        [card] = _cards(member.say(talk, question))
+        assert card["body"].startswith(words)

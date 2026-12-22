@@ -65,7 +65,8 @@ schedules - things planned for the FUTURE or repeating.
 - Several times a day become several schedules, one per time.
 question - a question about whether a food is dangerous, or what a disease is. category food or disease,
   subject is the plain noun (포도, 기관지염). ate is true if the pet ate it or probably ate it; then also
-  add a health_note of type other. A question alone creates no records.
+  add a health_note of type other. Eating a food that is normally safe for pets (사료, 간식, 사과, 당근)
+  is not a question. A question alone creates no records.
 search - the owner wants to find old photos or posts. Fill the full set of conditions. If last_search is
   given and the message narrows it ("그중에"), merge it with the new words. Put places and things in
   keywords, not in tags. Do not create records.
