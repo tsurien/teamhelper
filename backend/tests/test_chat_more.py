@@ -596,3 +596,55 @@ def test_other_name_with_photos_becomes_one_post(
     [post] = member.get(f"/pets/{member.pet_id}/feed").json()["items"]
     assert (len(post["photos"]), post["content"]) == (1, _OTHER)
     assert post["activity"] is not None
+
+
+def _forgetful_ai() -> Any:
+    """이름을 알려 주지 않는 AI."""
+
+    class Extractor:
+        def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+            walk = ExtractedActivity(activity_type="walk", title="산책")
+            return RecordExtraction(activities=[walk])
+
+    return lambda: replace(fake_ai_services(), record_extractor=Extractor())
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("첫눈이 와서 초코랑 공원에 놀러왔어", "question"),
+        ("첫눈이 내려서 공원에 초코를 데려왔어", "question"),
+        ("콩이하고 산책했어", "question"),
+        ("초코 데리고 산책 다녀왔어", "question"),
+        ("트러플이 초코랑 산책했어", "saved"),
+        ("우리 강아지가 초코랑 산책했어", "saved"),
+        ("친구 초코랑 산책했어", "saved"),
+        ("엄마랑 공원에 놀러왔어", "saved"),
+        ("산책하고 쿠키를 샀어", "saved"),
+        ("초코 간식 먹고 산책했어", "saved"),
+        ("초코우유 사러 산책 다녀왔어", "saved"),
+        ("오늘 공원에서 산책했어", "saved"),
+    ],
+)
+def test_name_is_found_even_if_the_ai_misses_it(
+    text: str, kind: str, new_member: Callable[..., Member]
+):
+    member = _named(new_member, "트러플")
+    app.dependency_overrides[get_ai_services] = _forgetful_ai()
+    try:
+        assert _cards(member.say(member.talk(), text))[0]["kind"] == kind
+    finally:
+        del app.dependency_overrides[get_ai_services]
+
+
+def test_name_said_before_is_found_without_the_ai(new_member: Callable[..., Member], db: Session):
+    member = _named(new_member, "트러플")
+    talk = member.talk()
+    member.say(talk, "보리 산책했어")
+    member.say(talk, "응")
+    app.dependency_overrides[get_ai_services] = _forgetful_ai()
+    try:
+        assert _cards(member.say(talk, "보리랑 공원에 놀러왔어"))[0]["kind"] == "saved"
+    finally:
+        del app.dependency_overrides[get_ai_services]
+    assert _saved_counts(db, member)[0] == 2

@@ -69,8 +69,11 @@ Whose record: the owner has one registered pet, called pet_name.
   weight or schedule about that animal.
 - other_name (on each record): when a record is about an animal called by a clearly different name and the
   text does not say whose it is, still extract it and put that name here. pet_name 트러플, "초코 오늘
-  산책했고 4.5kg" -> other_name 초코 on both records.
-- other_name is null when no name was said, when the registered pet also did it (초코랑 산책했어), when the
+  산책했고 4.5kg" -> other_name 초코 on both records. Particles do not matter: "초코랑 공원에 놀러왔어",
+  "초코를 데려왔어", "초코하고 산책했어" also have other_name 초코, because owners often say this about
+  their own pet and the registered pet is not mentioned.
+- other_name is null when no animal name was said, when the text also names the registered pet as doing it
+  (트러플이 초코랑 산책했어), when it is clearly someone else's animal (친구 강아지랑 산책했어), when the
   word is a person, place, toy or food (초코 먹었어 is chocolate), or when it is a nickname, a misspelling
   or a general word for the registered pet (우리 애기, 댕댕이, 강아지, a part of pet_name).
 - "트러플은 산책했고 초코는 4.5kg이야" -> the walk has other_name null, the weight has other_name 초코.

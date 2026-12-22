@@ -23,7 +23,14 @@ from app.chat import cards
 from app.chat.follow_up import ask_follow_up
 from app.chat.guidance import guide
 from app.chat.models import Conversation, Message, PhotoSearchState
-from app.chat.pet_names import NameStatus, is_same_name, load_names, name_key, told_name
+from app.chat.pet_names import (
+    NameStatus,
+    find_missed_name,
+    is_same_name,
+    load_names,
+    name_key,
+    told_name,
+)
 from app.chat.schemas import Card, CardAction, Source
 from app.core.clock import KST
 from app.core.schemas import CursorQuery, SearchConditions
@@ -150,6 +157,7 @@ class Recorder:
             extraction.schedules, extraction.activities = [], []
         elif target and extraction.answers_open_question:
             self._answer_follow_up(target, extraction)
+        self._add_missed_name(extraction)
         self._process(extraction, ai)
         if not self._result.cards:
             self._notice("산책, 병원, 미용, 건강 메모, 몸무게, 일정을 글로 남길 수 있어요.")
@@ -178,6 +186,20 @@ class Recorder:
     def _learn(self, name: str, status: NameStatus) -> None:
         self._names[name_key(name)] = status
         self._result.pet_names[name_key(name)] = status
+
+    def _add_missed_name(self, extraction: RecordExtraction) -> None:
+        """AI가 다른 이름을 알려 주지 않았으면 글에서 한 번 더 찾는다."""
+        records = [
+            *extraction.activities,
+            *extraction.health_notes,
+            *extraction.schedules,
+            *([extraction.weight] if extraction.weight else []),
+        ]
+        if extraction.others_pets or any(record.other_name for record in records):
+            return
+        name = find_missed_name(self._message.content, self._pet.name, self._names)
+        for record in records if name else []:
+            record.other_name = name
 
     def _split_by_pet(self, extraction: RecordExtraction) -> dict[str, RecordExtraction]:
         """등록된 아이의 기록만 extraction에 남기고, 누구인지 모르는 기록은 이름별로 나눠 준다."""

@@ -167,7 +167,7 @@ def not_saved_for(pet_name: str, other: str, status: NameStatus) -> Card:
         hint = f"{_josa(other, '은', '는')} {_josa(pet_name, '이야', '야')}"
         body = f"{pet_name} 이야기라면 “{hint}”라고 알려 주세요."
     else:
-        body = f"지금은 등록한 {pet_name}의 기록만 남길 수 있어요."
+        body = f"{pet_name}도 함께했으면 {pet_name} 이름을 넣어서 다시 알려 주세요."
     return notice(f"{other} 이야기는 저장하지 않았어요", body)
 
 
