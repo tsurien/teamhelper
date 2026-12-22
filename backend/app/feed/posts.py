@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
@@ -41,6 +41,22 @@ def list_feed(
         if has_more
         else None,
     )
+
+
+def list_months(session: Session, pet: Pet) -> list[schemas.FeedMonth]:
+    """기록이 있는 달만 최신순으로 준다."""
+    month = func.to_char(FeedPost.activity_date, "YYYY-MM").label("month")
+    rows = session.execute(
+        select(month, func.count(FeedPost.id.distinct()), func.count(Photo.id))
+        .outerjoin(Photo, Photo.post_id == FeedPost.id)
+        .where(FeedPost.pet_id == pet.id)
+        .group_by(month)
+        .order_by(month.desc())
+    )
+    return [
+        schemas.FeedMonth(month=name, post_count=post_count, photo_count=photo_count)
+        for name, post_count, photo_count in rows
+    ]
 
 
 def _owned_post(session: Session, pet: Pet, post_id: uuid.UUID, *, lock: bool = False) -> FeedPost:
