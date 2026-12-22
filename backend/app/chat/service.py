@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.interfaces import AiServices
-from app.albums.models import Album
 from app.auth.models import User
 from app.chat import schemas
 from app.chat.models import Conversation, Message, MessageAttachment
@@ -37,7 +36,6 @@ _CARD_TARGETS = {
     "medical_document": TempDocument,
     "schedule": Schedule,
     "occurrence": ScheduleOccurrence,
-    "album": Album,
 }
 
 
