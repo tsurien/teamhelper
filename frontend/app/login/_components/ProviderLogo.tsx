@@ -1,4 +1,4 @@
-import type { Provider } from "../../_mock/data";
+import type { Provider } from "../../_lib/types";
 
 /** 간편로그인 버튼의 브랜드 로고. 모양·비율·색은 각 공급자 지침에 따라 바꾸지 않는다 */
 export function ProviderLogo({ provider }: { provider: Provider }) {

@@ -1,20 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { use } from "react";
 import { Icon } from "../../_components/Icon";
-import { useMockState } from "../../_components/MockState";
 import { PageHeader } from "../../_components/ui";
-import { ageText, providerLabel, speciesLabel } from "../../_mock/data";
+import { firstParam, providerLabel, speciesLabel, type SearchParams } from "../../_lib/format";
+import { usePetState } from "../../_lib/pet";
 import { useSession } from "../../_lib/session";
 import { NotifyEmailCard } from "./_components/NotifyEmailCard";
 import { WithdrawCard } from "./_components/WithdrawCard";
 
-/** 회원 탈퇴는 P1이다. 탈퇴 API를 연결할 때 켠다 (FR-003, FR-009) */
-const WITHDRAW_ENABLED = false;
-
 /** 내 계정: 상단 우측 프로필에서 들어온다 (FR-003, FR-007, FR-008, FR-009). 반려동물 관리 진입점도 여기에 둔다 (FR-010) */
-export default function AccountPage() {
-  const { pet } = useMockState(); // 반려동물 API 연결은 3.6에서 한다
+export default function AccountPage({ searchParams }: { searchParams: SearchParams }) {
+  const result = firstParam(use(searchParams).result);
+  const { pet } = usePetState();
   const { me, logout } = useSession();
   const provider = providerLabel[me.provider];
 
@@ -30,7 +29,7 @@ export default function AccountPage() {
           <div style={{ flex: 1 }}>
             <strong>반려동물 관리</strong>
             <div className="muted small">
-              {pet ? `${pet.name} · ${speciesLabel[pet.species]} · ${ageText(pet)}` : "아직 등록하지 않았어요"}
+              {pet ? `${pet.name} · ${speciesLabel[pet.species]} · ${pet.display_age}` : "아직 등록하지 않았어요"}
             </div>
           </div>
           <Icon name="right" />
@@ -61,7 +60,7 @@ export default function AccountPage() {
 
         <NotifyEmailCard />
 
-        {WITHDRAW_ENABLED && <WithdrawCard />}
+        <WithdrawCard result={result} />
       </div>
     </>
   );

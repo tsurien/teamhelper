@@ -3,69 +3,99 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { useMockState, usePet } from "../../../_components/MockState";
-import { CatChip, P1Badge, Tag } from "../../../_components/ui";
-import { calendarHref, fmtDate, shortDate, type Post } from "../../../_mock/data";
+import { CatChip, ErrorText, Tag } from "../../../_components/ui";
+import { api, remove, sendJson } from "../../../_lib/api";
+import { calendarHref, dayOf, fmtDate, shortDate } from "../../../_lib/format";
+import { usePet } from "../../../_lib/pet";
+import type { Activity, FeedPost, Photo } from "../../../_lib/types";
+import { useAction, useApi, useList } from "../../../_lib/useApi";
 import styles from "../feed.module.css";
 import { PhotoCarousel } from "./PhotoCarousel";
 
 export type View = "detail" | "edit" | "date" | "link" | "photo" | "delete";
 
-/** 게시물 상세: 왼쪽에 사진, 오른쪽에 글과 기록 정보. 조회, 글·태그·날짜 수정, 활동 연결(P1), 사진·게시물 삭제 (FR-029, FR-031~FR-034, FR-039, FR-040) */
-export function PostDetail({ post, view, setView, onClose }: { post: Post; view: View; setView: (next: View) => void; onClose: () => void }) {
+type Props = {
+  post: FeedPost;
+  view: View;
+  setView: (next: View) => void;
+  onClose: () => void;
+  /** 고친 게시물. 삭제했으면 null */
+  onChanged: (next: FeedPost | null) => void;
+};
+
+/** 게시물 상세: 왼쪽에 사진, 오른쪽에 글과 기록 정보. 조회, 글·태그·날짜 수정, 활동 연결, 사진·게시물 삭제 (FR-029, FR-031~FR-034, FR-039, FR-040) */
+export function PostDetail({ post, view, setView, onClose, onChanged }: Props) {
   const pet = usePet();
-  const { posts, setPosts, activities, setActivities } = useMockState();
+  const base = `/pets/${pet.id}`;
+  const url = `${base}/feed-posts/${post.id}`;
   const [index, setIndex] = useState(0);
-  const [text, setText] = useState(post.text);
-  const [tags, setTags] = useState(post.tags.join(", "));
-  const [date, setDate] = useState(post.date);
+  const [text, setText] = useState("");
+  const [tags, setTags] = useState("");
+  const [date, setDate] = useState("");
+  const [comment, setComment] = useState("");
   const [takenAt, setTakenAt] = useState("");
   const [removeActivity, setRemoveActivity] = useState(false);
   const [message, setMessage] = useState("");
+  const { run, busy, error, clear } = useAction();
 
-  const activity = activities.find((a) => a.id === post.activityId);
-  const siblings = activity ? posts.filter((p) => p.activityId === activity.id && p.id !== post.id) : [];
+  const { data: activity } = useApi<Activity>(post.activity ? `${base}/activities/${post.activity.id}` : null);
+  const recent = useList<Activity>(view === "link" ? `${base}/activities?limit=20` : null);
+  const siblings = activity ? activity.feed_posts.filter((p) => p.id !== post.id) : [];
   const at = Math.min(index, Math.max(0, post.photos.length - 1));
   const photo = post.photos.at(at);
-  const onlyPhoto = post.photos.length === 1 && !post.text; // 지우면 빈 게시물이 되는 경우
+  const onlyPhoto = post.photos.length === 1 && !post.content; // 지우면 빈 게시물이 되는 경우
 
-  const update = (next: Partial<Post>, notice: string) => {
-    setPosts((xs) => xs.map((x) => (x.id === post.id ? { ...x, ...next } : x)));
+  const go = (next: View) => {
+    clear();
+    setMessage("");
+    setView(next);
+  };
+
+  const done = (next: FeedPost, notice: string) => {
+    onChanged(next);
     setMessage(notice);
     setView("detail");
   };
 
   const openEdit = () => {
-    setText(post.text);
+    setText(post.content ?? "");
     setTags(post.tags.join(", "));
-    setDate(post.date);
-    setTakenAt(photo?.takenAt ?? "");
-    setView("edit");
+    setDate(post.activity_date);
+    setComment(photo?.comment ?? "");
+    setTakenAt(photo?.taken_on ?? "");
+    go("edit");
   };
 
-  const save = (withActivity: boolean) => {
-    if (withActivity) setActivities((xs) => xs.map((a) => (a.id === post.activityId ? { ...a, date } : a)));
-    const dateChanged = date !== post.date;
-    update(
-      {
-        text: text.trim(),
+  /** withActivity: 연결된 활동의 날짜도 함께 바꿀지. 묻지 않아도 되면 null */
+  const save = (withActivity: boolean | null) =>
+    run(async () => {
+      if (photo && ((photo.comment ?? "") !== comment.trim() || (photo.taken_on ?? "") !== takenAt))
+        await sendJson<Photo>("PATCH", `${base}/photos/${photo.id}`, { comment: comment.trim() || null, taken_on: takenAt || null });
+      const next = await sendJson<FeedPost>("PATCH", url, {
+        content: text.trim() || null,
         tags: tags
           .split(",")
           .map((t) => t.trim().replace(/^#/, ""))
           .filter(Boolean),
-        date,
-        dateSource: dateChanged ? "user" : post.dateSource,
-        photos: post.photos.map((p, i) => (i === at && takenAt !== (p.takenAt ?? "") ? { ...p, takenAt: takenAt || null, takenSource: takenAt ? "user" : undefined } : p)),
-      },
-      withActivity ? "게시물과 활동 날짜를 함께 바꿨어요. 캘린더와 통계에도 반영했어요." : dateChanged && activity ? "게시물 날짜만 바꿨어요. 활동 날짜는 그대로예요." : "수정했어요.",
-    );
-  };
+        ...(date !== post.activity_date && { activity_date: date }),
+        ...(withActivity !== null && { update_linked_activity: withActivity }),
+      });
+      done(
+        next,
+        withActivity
+          ? "게시물과 활동 날짜를 함께 바꿨어요. 캘린더와 통계에도 반영했어요."
+          : withActivity === false
+            ? "게시물 날짜만 바꿨어요. 활동 날짜는 그대로예요."
+            : "수정했어요.",
+      );
+    });
 
-  const remove = () => {
-    setPosts((xs) => xs.filter((x) => x.id !== post.id).map((x) => (removeActivity && x.activityId === post.activityId ? { ...x, activityId: null } : x)));
-    if (removeActivity) setActivities((xs) => xs.filter((a) => a.id !== post.activityId));
-    onClose();
-  };
+  const removePost = () =>
+    run(async () => {
+      await remove(post.activity ? `${url}?delete_activity=${removeActivity}` : url);
+      onChanged(null);
+      onClose();
+    });
 
   const canSave = text.trim() !== "" || post.photos.length > 0;
 
@@ -75,14 +105,14 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
         <PhotoCarousel photos={post.photos} index={at} onIndex={setIndex} locked={view !== "detail"} />
       ) : (
         <div className={styles.stage}>
-          <p className={styles.stageNote}>{post.text}</p>
+          <p className={styles.stageNote}>{post.content}</p>
         </div>
       )}
       <div className={styles.panel}>
         <div className={styles.panelHead}>
           <div className={styles.panelTitle}>
             <h2>{view === "edit" || view === "date" ? "게시물 수정" : pet.name}</h2>
-            <p className="muted small num">{fmtDate(post.date, true)}</p>
+            <p className="muted small num">{fmtDate(post.activity_date, true)}</p>
           </div>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
             <Icon name="x" />
@@ -90,6 +120,7 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
         </div>
 
         <div className={styles.panelBody}>
+          <ErrorText>{error}</ErrorText>
           {message && view === "detail" && (
             <div className="notice" role="status">
               <Icon name="check" />
@@ -103,8 +134,8 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!canSave) return;
-                if (date !== post.date && activity) setView("date");
-                else save(false);
+                if (date !== post.activity_date && post.activity) setView("date");
+                else void save(null);
               }}
             >
               <div className="field">
@@ -135,6 +166,12 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
               </div>
               {photo && (
                 <div className="field">
+                  <label htmlFor="post-comment">{post.photos.length > 1 ? `${at + 1}번째 사진 설명 (선택)` : "사진 설명 (선택)"}</label>
+                  <input id="post-comment" className="input" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
+                </div>
+              )}
+              {photo && (
+                <div className="field">
                   <label htmlFor="post-taken">
                     {post.photos.length > 1 ? `${at + 1}번째 사진 촬영일 (선택)` : "촬영일 (선택)"}
                   </label>
@@ -143,10 +180,10 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                 </div>
               )}
               <div className="row">
-                <button className="btn btn-primary" type="submit" disabled={!canSave}>
+                <button className="btn btn-primary" type="submit" disabled={!canSave || busy}>
                   저장하기
                 </button>
-                <button className="btn btn-ghost" type="button" onClick={() => setView("detail")}>
+                <button className="btn btn-ghost" type="button" onClick={() => go("detail")}>
                   취소
                 </button>
               </div>
@@ -162,10 +199,10 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                   {siblings.length > 0 && ` 이 활동에 연결된 다른 게시물 ${siblings.length}개의 날짜는 그대로예요.`}
                 </span>
                 <div className="row">
-                  <button className="btn btn-primary btn-sm" type="button" onClick={() => save(true)}>
+                  <button className="btn btn-primary btn-sm" type="button" disabled={busy} onClick={() => void save(true)}>
                     활동 날짜도 변경
                   </button>
-                  <button className="btn btn-outline btn-sm" type="button" onClick={() => save(false)}>
+                  <button className="btn btn-outline btn-sm" type="button" disabled={busy} onClick={() => void save(false)}>
                     게시물만 변경
                   </button>
                   <button className="btn btn-ghost btn-sm" type="button" onClick={() => setView("edit")}>
@@ -180,19 +217,34 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
             <div className="stack" style={{ gap: "var(--space-2)" }}>
               <strong>연결할 활동을 골라주세요</strong>
               <ul className="list" style={{ maxHeight: 260, overflowY: "auto" }}>
-                {activities.slice(0, 8).map((a) => (
+                {recent.items?.map((a) => (
                   <li key={a.id} className="list-row">
-                    <CatChip cat={a.category} />
+                    <CatChip cat={a.activity_type} />
                     <span className="grow ellipsis small">
-                      {shortDate(a.date)} {a.title}
+                      {shortDate(a.occurred_on)} {a.title}
                     </span>
-                    <button className="btn btn-outline btn-sm" type="button" onClick={() => update({ activityId: a.id }, `${a.title}에 연결했어요. 활동 횟수는 늘어나지 않아요.`)}>
+                    <button
+                      className="btn btn-outline btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => done(await sendJson<FeedPost>("PUT", `${url}/activity`, { activity_id: a.id }), `${a.title}에 연결했어요. 활동 횟수는 늘어나지 않아요.`))
+                      }
+                    >
                       연결
                     </button>
                   </li>
                 ))}
+                {recent.items?.length === 0 && <li className="muted small">연결할 활동이 없어요.</li>}
+                {recent.hasMore && (
+                  <li>
+                    <button className="btn btn-ghost btn-sm" type="button" disabled={recent.loadingMore} onClick={() => void recent.more()}>
+                      이전 활동 더 보기
+                    </button>
+                  </li>
+                )}
               </ul>
-              <button className="btn btn-ghost btn-sm" type="button" style={{ justifySelf: "start" }} onClick={() => setView("detail")}>
+              <button className="btn btn-ghost btn-sm" type="button" style={{ justifySelf: "start" }} onClick={() => go("detail")}>
                 취소
               </button>
             </div>
@@ -201,7 +253,8 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
           {(view === "detail" || view === "photo" || view === "delete") && (
             <>
               {/* 글만 있는 게시물은 왼쪽 종이에 이미 글이 보인다 */}
-              {photo && (post.text ? <p className={styles.text}>{post.text}</p> : <p className="muted small">설명 없이 올린 사진이에요. 장소나 한 일을 적어두면 나중에 찾기 쉬워요.</p>)}
+              {photo && (post.content ? <p className={styles.text}>{post.content}</p> : <p className="muted small">설명 없이 올린 사진이에요. 장소나 한 일을 적어두면 나중에 찾기 쉬워요.</p>)}
+              {photo?.comment && <p className="small">사진 설명: {photo.comment}</p>}
               {post.tags.length > 0 && (
                 <div className="row">
                   {post.tags.map((t) => (
@@ -213,18 +266,17 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                 <div className="row between small">
                   <span className="muted">활동일</span>
                   <span className="row" style={{ gap: 6 }}>
-                    {fmtDate(post.date, true)}
-                    <span className="badge">{post.dateSource === "posting_default" ? "게시일 기본값" : "직접 지정"}</span>
+                    {fmtDate(post.activity_date, true)}
+                    <span className="badge">{post.activity_date_source === "posting_default" ? "게시일 기본값" : "직접 지정"}</span>
                   </span>
                 </div>
                 {photo && (
                   <div className="row between small">
                     <span className="muted">{post.photos.length > 1 ? "이 사진의 촬영일" : "촬영일"} (참고값)</span>
-                    {photo.takenAt ? (
+                    {photo.taken_on ? (
                       <span className="row" style={{ gap: 6 }}>
-                        {fmtDate(photo.takenAt, true)}
-                        <span className="badge">{photo.takenSource === "user" ? "직접 입력" : "사진 정보"}</span>
-                        {photo.takenSource !== "user" && <P1Badge />}
+                        {fmtDate(photo.taken_on, true)}
+                        <span className="badge">{photo.taken_source === "user" ? "직접 입력" : "사진 정보"}</span>
                       </span>
                     ) : (
                       <span className="muted">확인 안 됨</span>
@@ -233,22 +285,27 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                 )}
                 <div className="row between small">
                   <span className="muted">게시일</span>
-                  <span>{fmtDate(post.postedAt, true)}</span>
+                  <span>{fmtDate(dayOf(post.posted_at), true)}</span>
                 </div>
                 <div className="row between small">
                   <span className="muted">연결된 활동</span>
                   {activity ? (
                     <span className="row" style={{ gap: 4 }}>
-                      <Link href={calendarHref(activity)} aria-label={`${activity.title} 캘린더에서 보기`}>
-                        <CatChip cat={activity.category} label={activity.title} />
+                      <Link href={calendarHref({ id: activity.id, date: activity.occurred_on })} aria-label={`${activity.title} 캘린더에서 보기`}>
+                        <CatChip cat={activity.activity_type} label={activity.title} />
                       </Link>
-                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => update({ activityId: null }, "활동과의 연결만 풀었어요. 활동 기록은 그대로 남아요.")}>
-                        연결 해제 <P1Badge />
+                      <button className="btn btn-ghost btn-sm" type="button" disabled={busy} onClick={() => void run(async () => {
+                        await remove(`${url}/activity`);
+                        done({ ...post, activity: null }, "활동과의 연결만 풀었어요. 활동 기록은 그대로 남아요.");
+                      })}>
+                        연결 해제
                       </button>
                     </span>
+                  ) : post.activity ? (
+                    <span className="muted">불러오는 중</span>
                   ) : (
-                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => setView("link")}>
-                      <Icon name="link" size={14} /> 기존 활동에 연결 <P1Badge />
+                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => go("link")}>
+                      <Icon name="link" size={14} /> 기존 활동에 연결
                     </button>
                   )}
                 </div>
@@ -268,14 +325,19 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                   <button
                     className="btn btn-danger is-filled btn-sm"
                     type="button"
-                    onClick={() => {
-                      update({ photos: post.photos.filter((_, i) => i !== at) }, "사진 1장을 삭제했어요.");
-                      setIndex(Math.max(0, at - 1));
-                    }}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!photo) return;
+                        await remove(`${base}/photos/${photo.id}`);
+                        done(await api<FeedPost>(url), "사진 1장을 삭제했어요.");
+                        setIndex(Math.max(0, at - 1));
+                      })
+                    }
                   >
                     사진 삭제하기
                   </button>
-                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setView("detail")}>
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => go("detail")}>
                     취소
                   </button>
                 </div>
@@ -309,10 +371,10 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
                   </fieldset>
                 )}
                 <div className="row">
-                  <button className="btn btn-danger is-filled btn-sm" type="button" onClick={remove}>
+                  <button className="btn btn-danger is-filled btn-sm" type="button" disabled={busy} onClick={() => void removePost()}>
                     삭제하기
                   </button>
-                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setView("detail")}>
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => go("detail")}>
                     취소
                   </button>
                 </div>
@@ -327,7 +389,7 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
               <Icon name="pencil" size={16} /> 수정하기
             </button>
             {photo && !onlyPhoto && (
-              <button className="btn btn-outline btn-sm" type="button" onClick={() => setView("photo")}>
+              <button className="btn btn-outline btn-sm" type="button" onClick={() => go("photo")}>
                 이 사진 삭제
               </button>
             )}
@@ -336,7 +398,7 @@ export function PostDetail({ post, view, setView, onClose }: { post: Post; view:
               type="button"
               onClick={() => {
                 setRemoveActivity(false);
-                setView("delete");
+                go("delete");
               }}
             >
               <Icon name="trash" size={16} /> 게시물 삭제

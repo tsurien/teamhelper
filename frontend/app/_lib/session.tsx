@@ -2,7 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { EmptyState, Mascot } from "../_components/ui";
-import { api, ApiError, goToLogin, type Me } from "./api";
+import { api, ApiError, goToLogin } from "./api";
+import type { Me } from "./types";
 
 type Session = {
   me: Me;

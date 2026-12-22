@@ -1,17 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { useMockState } from "../../../_components/MockState";
-import { Modal, PageHeader } from "../../../_components/ui";
-import { ageText, fmtDate, speciesLabel, type Pet } from "../../../_mock/data";
+import { ErrorText, LoadState, Modal, PageHeader } from "../../../_components/ui";
+import { sendJson } from "../../../_lib/api";
+import { fmtDate, speciesLabel } from "../../../_lib/format";
+import { usePetState } from "../../../_lib/pet";
+import type { Pet, PetCreate } from "../../../_lib/types";
+import { useAction } from "../../../_lib/useApi";
 import { PetForm } from "./_components/PetForm";
 
+/** 반려동물 등록·수정 (FR-004, FR-010, API-016~018) */
 export default function AccountPetsPage() {
-  const { pet, savePet } = useMockState();
+  const { pet, loading, error, reload } = usePetState();
+  const router = useRouter();
+  const register = useAction();
+  const [requestKey, setRequestKey] = useState(""); // 다시 눌러도 두 번 등록되지 않게 한다
   const [editing, setEditing] = useState(false);
-  const [pending, setPending] = useState<Pet | null>(null); // 등록 전 재확인 (FR-004)
+  const [pending, setPending] = useState<PetCreate | null>(null); // 등록 전 재확인 (FR-004)
   const close = () => setEditing(false);
 
   return (
@@ -24,7 +32,9 @@ export default function AccountPetsPage() {
       <PageHeader title="반려동물 관리" desc="반려동물 정보를 등록하고 수정해요." />
 
       <div className="stack" style={{ maxWidth: 720 }}>
-        {pet ? (
+        {loading || error ? (
+          <LoadState error={error} onRetry={reload} />
+        ) : pet ? (
           <>
             <section className="card card-lg">
               <div className="stack" style={{ gap: "var(--space-2)" }}>
@@ -32,9 +42,9 @@ export default function AccountPetsPage() {
                   <h2>{pet.name}</h2>
                 </div>
                 <p className="muted small">
-                  {speciesLabel[pet.species]} · {ageText(pet)}
-                  {pet.birth && ` · ${fmtDate(pet.birth, true)} 출생`}
-                  {pet.adoption && ` · ${fmtDate(pet.adoption, true)} 입양`}
+                  {speciesLabel[pet.species]} · {pet.display_age}
+                  {pet.birth_date && ` · ${fmtDate(pet.birth_date, true)} 출생`}
+                  {pet.adopted_on && ` · ${fmtDate(pet.adopted_on, true)} 입양`}
                 </p>
                 <div className="row">
                   <button className="btn btn-outline btn-sm" type="button" onClick={() => setEditing(true)}>
@@ -54,7 +64,12 @@ export default function AccountPetsPage() {
               <Icon name="info" />
               <span>한 계정에는 한 마리만, 한 번만 등록할 수 있어요. 나중에 삭제해도 다시 등록할 수 없어요. 잘못 적은 내용은 등록한 뒤에도 고칠 수 있어요.</span>
             </div>
-            <PetForm onSave={setPending} />
+            <PetForm
+              onSave={async (next) => {
+                setRequestKey(crypto.randomUUID());
+                setPending(next);
+              }}
+            />
           </section>
         )}
       </div>
@@ -63,9 +78,10 @@ export default function AccountPetsPage() {
         <Modal label="반려동물 등록 확인" alert onClose={() => setPending(null)}>
           <h2>{pending.name}, 이대로 등록할까요?</h2>
           <p>
-            {speciesLabel[pending.species]} · {ageText(pending)}
+            {speciesLabel[pending.species]} · {`${pending.age_value}${pending.age_unit === "year" ? "살" : "개월"}`}
           </p>
           <p className="muted">이 계정에는 한 마리만, 한 번만 등록할 수 있어요. 등록한 뒤에는 다른 반려동물로 바꾸거나 다시 등록할 수 없어요.</p>
+          <ErrorText>{register.error}</ErrorText>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn btn-ghost" type="button" onClick={() => setPending(null)}>
               다시 보기
@@ -73,10 +89,15 @@ export default function AccountPetsPage() {
             <button
               className="btn btn-primary"
               type="button"
-              onClick={() => {
-                savePet(pending);
-                setPending(null);
-              }}
+              disabled={register.busy}
+              onClick={() =>
+                void register.run(async () => {
+                  await sendJson<Pet>("POST", "/pets", pending, requestKey);
+                  await reload();
+                  setPending(null);
+                  router.push("/");
+                })
+              }
             >
               확인하고 등록하기
             </button>
@@ -90,8 +111,9 @@ export default function AccountPetsPage() {
           <PetForm
             pet={pet}
             onCancel={close}
-            onSave={(next) => {
-              savePet(next);
+            onSave={async (next) => {
+              await sendJson<Pet>("PATCH", `/pets/${pet.id}`, next);
+              await reload();
               close();
             }}
           />

@@ -1,6 +1,7 @@
 import { Icon } from "../_components/Icon";
 import { Mascot } from "../_components/ui";
-import { firstParam, providerLabel, providers, type SearchParams } from "../_mock/data";
+import { firstParam, providerLabel, providers, type SearchParams } from "../_lib/format";
+import { DevLogin } from "./_components/DevLogin";
 import { ProviderLogo } from "./_components/ProviderLogo";
 import styles from "./login.module.css";
 
@@ -53,6 +54,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
               </a>
             ))}
           </div>
+          {process.env.DEV_LOGIN_ENABLED === "true" && <DevLogin />}
           <ul className="help stack" style={{ gap: "var(--space-1)", paddingLeft: "var(--space-4)", listStyle: "disc" }}>
             <li>크럼비는 비밀번호를 따로 만들지 않아요. 카카오·구글 계정으로만 로그인해요.</li>
             <li>가입할 때 쓴 방법으로 다시 로그인해 주세요. 이메일이 같아도 카카오와 구글은 서로 다른 크럼비 계정이에요.</li>

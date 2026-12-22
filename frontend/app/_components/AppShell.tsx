@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PetProvider, usePetState } from "../_lib/pet";
 import { SessionProvider, useSession } from "../_lib/session";
 import { Icon } from "./Icon";
-import { useMockState } from "./MockState";
-import { EmptyState, Mascot } from "./ui";
+import { EmptyState, LoadState, Mascot } from "./ui";
 
 /** 사이드바 메뉴 (기획서 3.3, FR-078). 앨범 만들기는 통합 피드 안에서 시작한다. 알림·내 계정은 상단 우측 아이콘에서만 들어가고, 반려동물 관리는 내 계정 안에 있다. */
 const mainNav = [
@@ -36,7 +36,9 @@ function isActive(path: string, href: string) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
-      <Shell>{children}</Shell>
+      <PetProvider>
+        <Shell>{children}</Shell>
+      </PetProvider>
     </SessionProvider>
   );
 }
@@ -44,7 +46,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { logout, logoutFailed } = useSession();
-  const { pet, notifications } = useMockState();
+  const { pet, loading, error, reload, unread } = usePetState();
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
   const [peek, setPeek] = useState(false);
@@ -60,7 +62,6 @@ function Shell({ children }: { children: React.ReactNode }) {
     setTheme(isDark ? "light" : "dark");
   };
 
-  const unread = notifications.filter((n) => !n.read).length;
   const needsPet = !petFreePaths.some((p) => isActive(path, p));
 
   const renderSidebar = () => (
@@ -137,7 +138,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <Icon name="bell" size={22} />
               {unread > 0 && (
                 <span className="topbar-count num" aria-hidden="true">
-                  {unread}
+                  {unread > 99 ? "99+" : unread}
                 </span>
               )}
             </Link>
@@ -157,6 +158,8 @@ function Shell({ children }: { children: React.ReactNode }) {
           )}
           {!needsPet || pet ? (
             children
+          ) : loading || error ? (
+            <LoadState error={error} onRetry={reload} />
           ) : (
             <EmptyState
               title="먼저 반려동물을 등록해 주세요"

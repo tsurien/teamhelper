@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { Icon } from "../../_components/Icon";
-import { useMockState } from "../../_components/MockState";
-import { PageHeader } from "../../_components/ui";
-import { TODAY, categories, firstParam, fmtDate, schedules, toDate, toIso, type Category, type SearchParams } from "../../_mock/data";
+import { ErrorText, PageHeader } from "../../_components/ui";
+import { categories, firstParam, fmtDate, today, toDate, toIso, type SearchParams } from "../../_lib/format";
+import { usePet } from "../../_lib/pet";
+import type { Calendar } from "../../_lib/types";
+import { useApi } from "../../_lib/useApi";
 import { DayDetail } from "./_components/DayDetail";
 
 export default function CalendarPage({ searchParams }: { searchParams: SearchParams }) {
+  const pet = usePet();
   const params = use(searchParams);
   const date = firstParam(params.date);
-  const initialDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : TODAY;
+  const initialDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today();
 
   const [selected, setSelected] = useState(initialDate);
   const [ym, setYm] = useState(() => ({ y: Number(initialDate.slice(0, 4)), m: Number(initialDate.slice(5, 7)) - 1 }));
-  const { activities: acts, setActivities: setActs } = useMockState();
-  const [plans, setPlans] = useState(schedules);
+  const month = useApi<Calendar>(`/pets/${pet.id}/calendar?month=${ym.y}-${String(ym.m + 1).padStart(2, "0")}`);
+  const days = new Map(month.data?.days.map((d) => [d.date, d]));
+  const day = days.get(selected);
 
   const first = new Date(ym.y, ym.m, 1);
   const offset = first.getDay();
@@ -31,6 +35,11 @@ export default function CalendarPage({ searchParams }: { searchParams: SearchPar
     const d = new Date(ym.y, ym.m + by, 1);
     setYm({ y: d.getFullYear(), m: d.getMonth() });
     setSelected(toIso(d));
+  };
+
+  const select = (date: string) => {
+    setSelected(date);
+    setYm({ y: Number(date.slice(0, 4)), m: Number(date.slice(5, 7)) - 1 });
   };
 
   return (
@@ -73,6 +82,7 @@ export default function CalendarPage({ searchParams }: { searchParams: SearchPar
         </div>
       </div>
 
+      <ErrorText>{month.error}</ErrorText>
       <div className="grid-main">
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
           <div className="cal" aria-label={monthLabel}>
@@ -82,18 +92,18 @@ export default function CalendarPage({ searchParams }: { searchParams: SearchPar
               </div>
             ))}
             {cells.map((c) => {
-              const done = acts.filter((a) => a.date === c.date);
-              const planned = plans.filter((s) => s.date === c.date);
+              const done = days.get(c.date)?.activities ?? [];
+              const planned = days.get(c.date)?.occurrences ?? [];
               const evs = [
-                ...done.map((a) => ({ id: a.id, title: a.title, category: a.category as Category, planned: false })),
-                ...planned.map((s) => ({ id: s.id, title: s.title, category: s.category, planned: true })),
+                ...done.map((a) => ({ id: a.id, title: a.title, category: a.activity_type, planned: false })),
+                ...planned.map((s) => ({ id: s.id, title: s.title, category: s.schedule_type, planned: true })),
               ];
               return (
                 <button
                   key={c.date}
                   type="button"
-                  className={`cal-cell${c.out ? " is-out" : ""}${c.date === TODAY ? " is-today" : ""}${c.date === selected ? " is-selected" : ""}`}
-                  onClick={() => setSelected(c.date)}
+                  className={`cal-cell${c.out ? " is-out" : ""}${c.date === today() ? " is-today" : ""}${c.date === selected ? " is-selected" : ""}`}
+                  onClick={() => select(c.date)}
                   aria-pressed={c.date === selected}
                   aria-label={`${fmtDate(c.date)} 활동 ${done.length}건, 일정 ${planned.length}건`}
                 >
@@ -118,12 +128,13 @@ export default function CalendarPage({ searchParams }: { searchParams: SearchPar
 
         <DayDetail
           key={selected}
+          pet={pet}
           date={selected}
           focusId={selected === toIso(toDate(initialDate)) ? firstParam(params.item) : undefined}
-          activities={acts.filter((a) => a.date === selected)}
-          schedules={plans.filter((s) => s.date === selected)}
-          onActivities={setActs}
-          onSchedules={setPlans}
+          loading={month.loading}
+          activities={day?.activities ?? []}
+          occurrences={day?.occurrences ?? []}
+          onChanged={month.reload}
         />
       </div>
     </>

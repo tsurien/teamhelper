@@ -1,16 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { TODAY, monthsSince, speciesEmoji, speciesLabel, type AgeUnit, type Pet } from "../../../../_mock/data";
+import { ErrorText } from "../../../../_components/ui";
+import { monthsSince, speciesEmoji, speciesLabel, today } from "../../../../_lib/format";
+import type { Pet, PetCreate } from "../../../../_lib/types";
+import { useAction } from "../../../../_lib/useApi";
 
 /** 반려동물 등록·정보 수정 폼 (FR-010). 이름·종류·나이는 필수, 생년월일·입양일은 선택 */
-export function PetForm({ pet, onSave, onCancel }: { pet?: Pet; onSave: (pet: Pet) => void; onCancel?: () => void }) {
+export function PetForm({ pet, onSave, onCancel }: { pet?: Pet; onSave: (pet: PetCreate) => Promise<void>; onCancel?: () => void }) {
   const [name, setName] = useState(pet?.name ?? "");
   const [species, setSpecies] = useState<Pet["species"] | null>(pet?.species ?? null);
-  const [age, setAge] = useState(pet ? String(pet.age) : "");
-  const [unit, setUnit] = useState<AgeUnit>(pet?.ageUnit ?? "year");
-  const [birth, setBirth] = useState(pet?.birth ?? "");
-  const [adoption, setAdoption] = useState(pet?.adoption ?? "");
+  const [age, setAge] = useState(pet ? String(pet.age_value) : "");
+  const [unit, setUnit] = useState<Pet["age_unit"]>(pet?.age_unit ?? "year");
+  const [birth, setBirth] = useState(pet?.birth_date ?? "");
+  const [adoption, setAdoption] = useState(pet?.adopted_on ?? "");
+
+  const { run, busy, error } = useAction();
 
   const months = birth ? monthsSince(birth) : null;
   const fromBirth = months === null ? null : unit === "year" ? Math.floor(months / 12) : months;
@@ -23,21 +28,21 @@ export function PetForm({ pet, onSave, onCancel }: { pet?: Pet; onSave: (pet: Pe
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || !species) return;
-        const ageChanged = !pet || pet.age !== Number(age) || pet.ageUnit !== unit;
-        onSave({
-          name: name.trim(),
-          species,
-          age: Number(age),
-          ageUnit: unit,
-          ageBaseDate: ageChanged ? TODAY : pet.ageBaseDate,
-          birth: birth || null,
-          adoption: adoption || null,
-        });
+        void run(() =>
+          onSave({
+            name: name.trim(),
+            species,
+            age_value: Number(age),
+            age_unit: unit,
+            birth_date: birth || null,
+            adopted_on: adoption || null,
+          }),
+        );
       }}
     >
       <div className="field">
         <label htmlFor="pet-name">이름 (필수)</label>
-        <input id="pet-name" className="input" required value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="pet-name" className="input" required maxLength={20} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="field">
         <span className="small" style={{ fontWeight: 700 }} id="species-label">
@@ -82,9 +87,9 @@ export function PetForm({ pet, onSave, onCancel }: { pet?: Pet; onSave: (pet: Pe
       </div>
       <div className="field">
         <label htmlFor="pet-birth">생년월일 (선택)</label>
-        <input id="pet-birth" className="input" type="date" max={TODAY} value={birth} onChange={(e) => setBirth(e.target.value)} aria-describedby="birth-help" />
+        <input id="pet-birth" className="input" type="date" max={today()} value={birth} onChange={(e) => setBirth(e.target.value)} aria-describedby="birth-help" />
         <span id="birth-help" className="help">
-          생일 알림에도 써요 (P1). 나이만 입력하면 생일 알림은 보내지 않아요.
+          생일 알림에도 써요. 나이만 입력하면 생일 알림은 보내지 않아요.
         </span>
         {mismatch && (
           <span className="help is-error" role="alert">
@@ -100,22 +105,23 @@ export function PetForm({ pet, onSave, onCancel }: { pet?: Pet; onSave: (pet: Pe
           className="input"
           type="date"
           min={birth || undefined}
-          max={TODAY}
+          max={today()}
           value={adoption}
           onChange={(e) => setAdoption(e.target.value)}
           aria-describedby="adoption-help"
         />
         <span id="adoption-help" className="help">
-          가족이 된 날이에요. 기념일 알림에 써요 (P1). 나이 계산에는 쓰지 않아요.
+          가족이 된 날이에요. 기념일 알림에 써요. 나이 계산에는 쓰지 않아요.
         </span>
       </div>
+      <ErrorText>{error}</ErrorText>
       <div className="row" style={{ justifyContent: "flex-end" }}>
         {onCancel && (
           <button className="btn btn-ghost" type="button" onClick={onCancel}>
             취소
           </button>
         )}
-        <button className="btn btn-primary" type="submit" disabled={!ready}>
+        <button className="btn btn-primary" type="submit" disabled={!ready || busy}>
           {pet ? "저장하기" : "등록하기"}
         </button>
       </div>

@@ -3,33 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { Mascot, Polaroid } from "../../../_components/ui";
-import type { Photo } from "../../../_mock/data";
-
-export function UserMessage({ time, voice, photos, children }: { time: string; voice?: boolean; photos?: Photo[]; children?: React.ReactNode }) {
-  return (
-    <div className="msg msg-user">
-      <span className="msg-time">{time}</span>
-      <div className="stack" style={{ gap: 6, justifyItems: "end" }}>
-        {voice && (
-          <span className="badge">
-            <Icon name="mic" size={12} /> 음성 전사문 확인 후 보냄
-          </span>
-        )}
-        {photos && (
-          <div className="msg-photos">
-            {photos.map((p, i) => (
-              <div key={p.id} style={{ transform: `rotate(${i % 2 ? 2 : -3}deg)` }}>
-                <Polaroid photo={p} caption={null} />
-              </div>
-            ))}
-          </div>
-        )}
-        {children && <div className="bubble">{children}</div>}
-      </div>
-    </div>
-  );
-}
+import { ErrorText, Mascot } from "../../../_components/ui";
+import { remove } from "../../../_lib/api";
+import { calendarHref, fmtDate, postHref } from "../../../_lib/format";
+import { usePet } from "../../../_lib/pet";
+import type { Card, Ref } from "../../../_lib/types";
+import { useAction } from "../../../_lib/useApi";
 
 export function AiMessage({ children }: { children: React.ReactNode }) {
   return (
@@ -40,7 +19,7 @@ export function AiMessage({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function CardStatus({ state }: { state: "saved" | "draft" | "failed" | "deleted" | "cancelled" }) {
+export function CardStatus({ state }: { state: "saved" | "draft" | "deleted" }) {
   if (state === "saved")
     return (
       <span className="badge badge-saved">
@@ -53,18 +32,58 @@ export function CardStatus({ state }: { state: "saved" | "draft" | "failed" | "d
         <Icon name="pencil" size={12} /> 초안
       </span>
     );
-  return <span className="badge">{{ failed: "저장 실패", deleted: "삭제됨", cancelled: "저장 안 함" }[state]}</span>;
+  return <span className="badge">삭제됨</span>;
 }
 
-export type Row = [label: string, value: React.ReactNode];
+/** 저장한 기록을 보고 고치는 화면과, 카드에서 바로 지울 때 부르는 주소 */
+function linksOf(target: Ref): { href: string; label: string; path: string | null; deleted: string } | null {
+  switch (target.type) {
+    case "activity":
+      return {
+        href: target.date ? calendarHref({ id: target.id, date: target.date }) : "/calendar",
+        label: "캘린더에서 보기·수정",
+        path: `activities/${target.id}`,
+        deleted: "활동을 삭제했어요. 연결된 피드 게시물은 그대로 남아요.",
+      };
+    case "feed_post":
+      return {
+        href: postHref(target.id),
+        label: "피드에서 보기·수정",
+        path: `feed-posts/${target.id}?delete_activity=false`,
+        deleted: "게시물을 삭제했어요. 연결된 활동은 그대로 남아요.",
+      };
+    case "weight":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: `weights/${target.id}`, deleted: "몸무게를 삭제했어요." };
+    case "health_note":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: `health-notes/${target.id}`, deleted: "건강 메모를 삭제했어요." };
+    case "medical_visit":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: null, deleted: "" }; // 활동도 지울지 물어야 해서 그 화면에서 지운다
+    case "schedule":
+      return {
+        href: target.date ? calendarHref({ id: target.id, date: target.date }) : "/calendar",
+        label: "캘린더에서 보기·수정",
+        path: `schedules/${target.id}`,
+        deleted: "일정과 예약된 알림을 삭제했어요.",
+      };
+    default:
+      return null;
+  }
+}
 
-export function Rows({ rows }: { rows: Row[] }) {
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+const badgeText: Record<string, string> = { posting_default: "게시일 기본값" };
+
+export function Details({ card }: { card: Card }) {
+  if (card.details.length === 0) return null;
   return (
     <dl>
-      {rows.map(([k, v]) => (
-        <div key={k} style={{ display: "contents" }}>
-          <dt>{k}</dt>
-          <dd style={{ gridColumn: "2 / -1" }}>{v}</dd>
+      {card.details.map((d) => (
+        <div key={d.label} style={{ display: "contents" }}>
+          <dt>{d.label}</dt>
+          <dd style={{ gridColumn: "2 / -1" }}>
+            {isDay(d.value) ? fmtDate(d.value, true) : d.value}
+            {d.badge && <span className="badge">{badgeText[d.badge] ?? d.badge}</span>}
+          </dd>
         </div>
       ))}
     </dl>
@@ -73,68 +92,62 @@ export function Rows({ rows }: { rows: Row[] }) {
 
 /**
  * 자동 저장 결과 카드 (FR-020, FR-045). 일반 기록은 승인 버튼 없이 저장하고,
- * 저장한 뒤 상세·수정·삭제로 갈 수 있게 한다. 저장에 실패하면 다시 시도할 수 있다.
+ * 저장한 뒤 상세·수정·삭제로 갈 수 있게 한다.
  */
-export function SavedCard({
-  title,
-  rows,
-  href,
-  hrefLabel,
-  note,
-  deletedNote,
-  startFailed,
-  onDelete,
-}: {
-  title: string;
-  rows: Row[];
-  href: string;
-  hrefLabel: string;
-  note?: React.ReactNode;
-  deletedNote: string;
-  startFailed?: boolean;
-  onDelete?: () => void;
-}) {
-  const [state, setState] = useState<"saved" | "failed" | "deleted">(startFailed ? "failed" : "saved");
+export function SavedCard({ card }: { card: Card }) {
+  const pet = usePet();
+  const [deleted, setDeleted] = useState(card.target_deleted);
+  const [asking, setAsking] = useState(false);
+  const { run, busy, error } = useAction();
+  const links = card.target && linksOf(card.target);
+
   return (
-    <div className={`proposal${state === "saved" ? " is-saved" : ""}`} style={state === "saved" ? undefined : { borderStyle: "solid", borderColor: "var(--color-border)" }}>
+    <div className={`proposal${deleted ? "" : " is-saved"}`} style={deleted ? { borderStyle: "solid", borderColor: "var(--color-border)" } : undefined}>
       <div className="row between">
-        <strong>{title}</strong>
-        <CardStatus state={state} />
+        <strong>{card.title}</strong>
+        <CardStatus state={deleted ? "deleted" : "saved"} />
       </div>
-      {state !== "deleted" && <Rows rows={rows} />}
-      {state === "failed" && (
+      {deleted ? (
+        <p className="help">{asking ? links?.deleted : "삭제한 기록이에요."}</p>
+      ) : (
         <>
-          <p className="help" role="alert">
-            연결이 끊겨 저장하지 못했어요. 다시 시도해도 같은 기록이 두 번 저장되지 않아요.
-          </p>
-          <div>
-            <button className="btn btn-primary btn-sm" type="button" onClick={() => setState("saved")}>
-              다시 시도하기
-            </button>
-          </div>
+          <Details card={card} />
+          {card.body && <p className="help">{card.body}</p>}
+          <ErrorText>{error}</ErrorText>
+          {links && (
+            <div className="row">
+              <Link href={links.href} className="btn btn-outline btn-sm">
+                {links.label}
+              </Link>
+              {links.path &&
+                (asking ? (
+                  <>
+                    <button
+                      className="btn btn-danger is-filled btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await remove(`/pets/${pet.id}/${links.path}`);
+                          setDeleted(true);
+                        })
+                      }
+                    >
+                      삭제하기
+                    </button>
+                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAsking(false)}>
+                      취소
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAsking(true)}>
+                    삭제
+                  </button>
+                ))}
+            </div>
+          )}
         </>
       )}
-      {state === "saved" && (
-        <>
-          {note && <p className="help">{note}</p>}
-          <div className="row">
-            <Link href={href} className="btn btn-outline btn-sm">
-              {hrefLabel}
-            </Link>
-            <button
-              className="btn btn-ghost btn-sm"
-              type="button"
-              onClick={() => {
-                onDelete?.();
-                setState("deleted");
-              }}
-            >
-              삭제
-            </button>
-          </div>
-        </>
-      )}
-      {state === "deleted" && <p className="help">{deletedNote}</p>}
     </div>
   );
 }

@@ -4,50 +4,36 @@ import Link from "next/link";
 import { useState } from "react";
 import { ColumnChart } from "../../_components/Charts";
 import { Icon } from "../../_components/Icon";
-import { useMockState } from "../../_components/MockState";
-import { PageHeader } from "../../_components/ui";
-import { TODAY, activityTypes, categories, shortDate, toDate, toIso, type ActivityType } from "../../_mock/data";
+import { LoadState, PageHeader } from "../../_components/ui";
+import { addDays, categories, countedTypes, shortDate, toDate, today, toIso } from "../../_lib/format";
+import { usePet } from "../../_lib/pet";
+import type { Stats } from "../../_lib/types";
+import { useApi } from "../../_lib/useApi";
 
-type Range = "week" | "month";
-type Period = { from: string; to: string; label: string };
+type Range = Stats["period"];
 
-/** offset 0 = 이번 주/이번 달, -1 = 지난주/지난달. 주는 월요일에 시작한다. */
-function period(range: Range, offset: number): Period {
-  const t = toDate(TODAY);
-  if (range === "month") {
-    const from = new Date(t.getFullYear(), t.getMonth() + offset, 1);
-    const to = new Date(t.getFullYear(), t.getMonth() + offset + 1, 0);
-    return { from: toIso(from), to: toIso(to), label: `${from.getFullYear()}년 ${from.getMonth() + 1}월` };
-  }
-  const monday = t.getDate() - ((t.getDay() + 6) % 7) + offset * 7;
-  const from = toIso(new Date(t.getFullYear(), t.getMonth(), monday));
-  const to = toIso(new Date(t.getFullYear(), t.getMonth(), monday + 6));
-  return { from, to, label: `${shortDate(from)} ~ ${shortDate(to)}` };
+/** offset 0 = 이번 주/이번 달, -1 = 지난주/지난달에 들어 있는 하루 */
+function dayIn(range: Range, offset: number) {
+  if (range === "week") return addDays(today(), offset * 7);
+  const now = toDate(today());
+  return toIso(new Date(now.getFullYear(), now.getMonth() + offset, 1));
 }
 
+/** 통계: 산책·병원·미용 횟수와 최근 5주 산책 (FR-068, FR-069, API-075) */
 export default function StatsPage() {
-  const { activities } = useMockState();
+  const pet = usePet();
   const [range, setRange] = useState<Range>("week");
   const [offset, setOffset] = useState(0);
-  const inPeriod = (p: Period) => activities.filter((a) => a.date >= p.from && a.date <= p.to);
-  const count = (p: Period, c: ActivityType) => inPeriod(p).filter((a) => a.category === c).length;
+  const { data: stats, error, reload } = useApi<Stats>(`/pets/${pet.id}/stats?period=${range}&date=${dayIn(range, offset)}`);
 
-  /** 기간 안에서 오늘까지 활동 기록이 하나도 없는 날 수 */
-  const emptyDays = (p: Period) => {
-    const recorded = new Set(inPeriod(p).map((a) => a.date));
-    let n = 0;
-    for (const d = toDate(p.from); toIso(d) <= p.to && toIso(d) <= TODAY; d.setDate(d.getDate() + 1)) if (!recorded.has(toIso(d))) n++;
-    return n;
-  };
-
-  const now = period(range, offset);
-  const hasRecord = inPeriod(now).length > 0;
-  const counts = activityTypes.map((c) => ({ c, n: count(now, c) }));
+  const label = !stats
+    ? "…"
+    : stats.period === "month"
+      ? `${stats.start_date.slice(0, 4)}년 ${Number(stats.start_date.slice(5, 7))}월`
+      : `${shortDate(stats.start_date)} ~ ${shortDate(stats.end_date)}`;
+  const hasRecord = stats?.has_records ?? false;
+  const counts = countedTypes.map((c) => ({ c, n: stats?.counts?.[c] ?? 0 }));
   const max = Math.max(1, ...counts.map((x) => x.n));
-  const trend = [-4, -3, -2, -1, 0].map((o) => {
-    const p = period("week", o);
-    return { label: `${shortDate(p.from)}~`, value: count(p, "walk") };
-  });
 
   return (
     <>
@@ -74,7 +60,7 @@ export default function StatsPage() {
             <Icon name="left" />
           </button>
           <strong className="num" aria-live="polite">
-            {now.label}
+            {label}
           </strong>
           <button className="icon-btn" type="button" aria-label="다음 기간" disabled={offset === 0} onClick={() => setOffset((o) => o + 1)}>
             <Icon name="right" />
@@ -82,6 +68,9 @@ export default function StatsPage() {
         </div>
       </div>
 
+      {!stats ? (
+        <LoadState error={error} onRetry={reload} />
+      ) : (
       <div className="stack-lg">
         <section className="grid-3" aria-label="활동별 횟수 요약">
           {counts.map(({ c, n }) => (
@@ -107,7 +96,7 @@ export default function StatsPage() {
           <Icon name="info" />
           {hasRecord ? (
             <span>
-              활동 기록이 없는 날이 <b className="num">{emptyDays(now)}일</b> 있어요. 기록이 없는 날을 활동하지 않은 날로 보지 않아요.
+              활동 기록이 없는 날이 <b className="num">{stats.days_without_records}일</b> 있어요. 기록이 없는 날을 활동하지 않은 날로 보지 않아요.
             </span>
           ) : (
             <span>
@@ -144,12 +133,13 @@ export default function StatsPage() {
             <div className="card-head">
               <h2>최근 5주 산책 횟수</h2>
             </div>
-            <ColumnChart unit="회" color="var(--cat-walk)" data={trend} />
+            <ColumnChart unit="회" color="var(--cat-walk)" data={stats.walk_trend.map((w) => ({ label: `${shortDate(w.week_start)}~`, value: w.count ?? 0 }))} />
           </section>
         </div>
 
         <p className="help">같은 병원 방문의 글과 진료 문서는 한 번만 세요. 승인 전 진료 문서, 사진·게시물·태그 수, 일정 완료 표시는 횟수에 들어가지 않아요.</p>
       </div>
+      )}
     </>
   );
 }

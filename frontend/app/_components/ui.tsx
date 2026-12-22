@@ -1,32 +1,38 @@
 "use client";
 
-import { categories, speciesEmoji, type Category, type Photo } from "../_mock/data";
+import { useState } from "react";
+import { api } from "../_lib/api";
+import { categories } from "../_lib/format";
+import type { ScheduleType } from "../_lib/types";
 import { Icon } from "./Icon";
-import { usePet } from "./MockState";
 
-export function PhotoThumb({ photo, ratio = "1 / 1" }: { photo: Photo; ratio?: string }) {
-  const pet = usePet();
+/**
+ * 사진 한 장. 주소를 직접 여는 img는 로그인을 연장하지 못하므로,
+ * 못 읽으면 한 번 로그인을 확인(필요하면 연장)하고 다시 읽는다.
+ */
+export function PhotoThumb({ src, alt, ratio = "1 / 1", contain }: { src: string; alt: string; ratio?: string; contain?: boolean }) {
+  const [tries, setTries] = useState(0);
   return (
-    <div
-      className="photo-thumb"
-      style={{
-        aspectRatio: ratio,
-        background: `linear-gradient(135deg, hsl(${photo.hue} 70% 82%), hsl(${(photo.hue + 40) % 360} 60% 66%))`,
-      }}
-      role="img"
-      aria-label={`${pet.name} 사진 - ${photo.label}`}
-    >
-      <span className="photo-scene" aria-hidden="true">
-        {photo.scene}
-      </span>
-      <span className="photo-pet-emoji" aria-hidden="true">
-        {speciesEmoji[pet.species]}
-      </span>
+    <div className="photo-thumb" style={{ aspectRatio: ratio }}>
+      {tries < 2 ? (
+        <img
+          key={tries}
+          src={src}
+          alt={alt}
+          loading="lazy"
+          style={contain ? { objectFit: "contain" } : undefined}
+          onError={() => (tries === 0 ? void api("/me").then(() => setTries(1), () => setTries(2)) : setTries(2))}
+        />
+      ) : (
+        <span className="muted tiny" role="img" aria-label={`${alt} (불러오지 못함)`}>
+          사진을 불러오지 못했어요
+        </span>
+      )}
     </div>
   );
 }
 
-export function CatChip({ cat, label, dashed }: { cat: Category; label?: string; dashed?: boolean }) {
+export function CatChip({ cat, label, dashed }: { cat: ScheduleType; label?: string; dashed?: boolean }) {
   const c = categories[cat];
   return (
     <span className={`cat-chip${dashed ? " is-planned" : ""}`} style={{ ["--c" as string]: c.color }}>
@@ -38,15 +44,6 @@ export function CatChip({ cat, label, dashed }: { cat: Category; label?: string;
 
 export function Tag({ children }: { children: React.ReactNode }) {
   return <span className="tag">#{children}</span>;
-}
-
-/** P1 확장 기능 표시. 목업에만 있으며 실제 서비스에서는 제거한다 */
-export function P1Badge() {
-  return (
-    <span className="badge" title="P1 확장 기능">
-      P1
-    </span>
-  );
 }
 
 export function PageHeader({ title, desc, actions }: { title: string; desc?: string; actions?: React.ReactNode }) {
@@ -106,13 +103,15 @@ export function Tape({ pos = "top", index = 0 }: { pos?: "top" | "corner-tl" | "
 
 /** 폴라로이드: 흰 프레임 + 손글씨 캡션 (+선택: 테이프) */
 export function Polaroid({
-  photo,
+  src,
+  alt,
   caption,
   tape,
   tapeIndex = 0,
   ratio,
 }: {
-  photo: Photo;
+  src: string;
+  alt: string;
   caption?: string | null;
   tape?: boolean;
   tapeIndex?: number;
@@ -121,9 +120,40 @@ export function Polaroid({
   return (
     <figure className={`polaroid${caption ? "" : " no-cap"}`} style={{ margin: 0 }}>
       {tape && <Tape index={tapeIndex} />}
-      <PhotoThumb photo={photo} ratio={ratio} />
+      <PhotoThumb src={src} alt={alt} ratio={ratio} />
       {caption && <figcaption className="polaroid-cap">{caption}</figcaption>}
     </figure>
+  );
+}
+
+/** 불러오는 중이거나 실패했을 때의 자리. 실패하면 다시 시도할 수 있다 */
+export function LoadState({ error, onRetry }: { error: string; onRetry: () => void }) {
+  if (error)
+    return (
+      <div className="notice is-warm" role="alert">
+        <Icon name="info" />
+        <span className="row">
+          {error}
+          <button className="btn btn-outline btn-sm" type="button" onClick={onRetry}>
+            다시 시도하기
+          </button>
+        </span>
+      </div>
+    );
+  return (
+    <p className="muted small" role="status">
+      불러오는 중이에요
+    </p>
+  );
+}
+
+/** 저장·삭제 실패 안내 */
+export function ErrorText({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <p className="help is-error" role="alert">
+      {children}
+    </p>
   );
 }
 
