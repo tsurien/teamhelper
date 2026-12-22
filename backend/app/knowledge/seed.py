@@ -75,10 +75,10 @@ _SOURCES = {
         "https://petmd.com/dog/nutrition/can-dogs-eat-pomegranate",
         date(2023, 9, 28),
     ),
-    "adoptapet-persimmon": _SourcePage(
-        "Adopt a Pet",
-        "https://www.adoptapet.com/blog/nutrition/can-dogs-eat-persimmons",
-        date(2024, 3, 20),
+    "dogster-persimmon": _SourcePage(
+        "Dogster",
+        "https://www.dogster.com/dog-nutrition/can-dogs-have-persimmons/",
+        date(2026, 6, 17),
     ),
     "dogster-exotic": _SourcePage(
         "Dogster",
