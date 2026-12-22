@@ -41,7 +41,10 @@ class JobHandler:
 
 
 def enqueue(
-    session: Session, job_type: str, payload: dict[str, Any], user_id: uuid.UUID | None = None
+    session: Session,
+    job_type: str,
+    payload: dict[str, Any],
+    user_id: uuid.UUID | None = None,
 ) -> None:
     """payload에는 대상의 ID나 파일 경로만 넣는다. 기록 내용은 넣지 않는다."""
     session.add(Job(job_type=job_type, payload=payload, subject_user_id=user_id))

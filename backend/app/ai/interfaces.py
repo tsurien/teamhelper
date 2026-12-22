@@ -9,6 +9,7 @@ from datetime import date
 from typing import Protocol
 
 from app.ai.schemas import (
+    AlbumPageFacts,
     MaskedDocumentImage,
     MaskingResult,
     MedicalExtraction,
@@ -68,6 +69,14 @@ class MedicalDocumentExtractor(Protocol):
         ...
 
 
+class AlbumWriter(Protocol):
+    def write(
+        self, pages: Sequence[AlbumPageFacts], pet_name: str, topic: str | None
+    ) -> list[str | None]:
+        """쪽마다 짧은 문구를 같은 순서로 준다. 기록에 없는 일을 만들지 않고, 쓸 것이 없으면 None."""
+        ...
+
+
 class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """글마다 EMBEDDING_DIMENSIONS 길이의 벡터를 같은 순서로 준다.
@@ -86,4 +95,5 @@ class AiServices:
     document_masker: DocumentMasker
     privacy_checker: PrivacyChecker
     medical_extractor: MedicalDocumentExtractor
+    album_writer: AlbumWriter
     embedder: Embedder

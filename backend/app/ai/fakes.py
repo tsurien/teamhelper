@@ -16,6 +16,7 @@ from app.ai import korean_rules as rules
 from app.ai.interfaces import EMBEDDING_DIMENSIONS, PHOTOS_PER_REVIEW, AiServices
 from app.ai.schemas import (
     ActivityType,
+    AlbumPageFacts,
     ExtractedActivity,
     ExtractedHealthNote,
     ExtractedMedicalItem,
@@ -260,6 +261,16 @@ class FakeMedicalDocumentExtractor:
         )
 
 
+class FakeAlbumWriter:
+    """기록의 첫 문장을 그대로 쓴다."""
+
+    def write(
+        self, pages: Sequence[AlbumPageFacts], pet_name: str, topic: str | None
+    ) -> list[str | None]:
+        texts = [page.record or next(iter(page.comments), None) for page in pages]
+        return [re.split(r"(?<=[.!?])\s+|\n", text.strip())[0] if text else None for text in texts]
+
+
 class FakeEmbedder:
     """글자 두 개씩 묶어 벡터를 만든다. 같은 낱말이 많을수록 가깝다. 뜻은 이해하지 못한다."""
 
@@ -285,5 +296,6 @@ def fake_ai_services() -> AiServices:
         document_masker=FakeDocumentMasker(),
         privacy_checker=FakePrivacyChecker(),
         medical_extractor=FakeMedicalDocumentExtractor(),
+        album_writer=FakeAlbumWriter(),
         embedder=FakeEmbedder(),
     )

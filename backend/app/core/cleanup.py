@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
+from app.albums.service import delete_abandoned
 from app.auth.models import AuthSession, EmailVerification
+from app.auth.withdrawal import resume_failed
 from app.core.models import AiUsageLog, IdempotencyKey, Job
 from app.feed.models import UploadBatch
 from app.health.models import TempDocument
@@ -37,4 +39,6 @@ def delete_old_rows(engine: Engine, now: datetime | None = None) -> None:
             delete(AiUsageLog).where(AiUsageLog.created_at < quarter),
         ):
             session.execute(statement)
+        delete_abandoned(session, now)
+        resume_failed(session)
         session.commit()

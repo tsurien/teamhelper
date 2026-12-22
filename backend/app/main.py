@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.activities.router import router as activities_router
+from app.albums.router import router as albums_router
 from app.auth.router import me_router, verification_router
 from app.auth.router import router as auth_router
 from app.chat.router import router as chat_router
@@ -59,6 +60,7 @@ app.include_router(chat_router)
 app.include_router(voice_router)
 app.include_router(activities_router)
 app.include_router(feed_router)
+app.include_router(albums_router)
 app.include_router(health_records_router)
 app.include_router(schedules_router)
 app.include_router(notifications_router)

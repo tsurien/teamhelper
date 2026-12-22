@@ -10,7 +10,7 @@ import jwt
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.auth import cookies, notification_email, service
+from app.auth import cookies, notification_email, service, withdrawal
 from app.auth.examples import ME
 from app.auth.providers import (
     ProviderError,
@@ -27,6 +27,7 @@ from app.auth.schemas import (
     NotificationSettingsUpdate,
     OAuthMode,
     Provider,
+    WithdrawalRequest,
 )
 from app.core import tokens
 from app.core.config import get_settings
@@ -40,6 +41,7 @@ from app.core.security import (
     authenticate,
     check_csrf,
 )
+from app.core.storage import StorageDep
 from app.core.stub import example
 
 logger = logging.getLogger("crumbie.auth")
@@ -84,6 +86,13 @@ def _finish(page: str, result: str) -> RedirectResponse:
     return response
 
 
+def _reauthenticated(user_id: uuid.UUID) -> RedirectResponse:
+    response = _finish(_ACCOUNT_PAGE, "reauthenticated")
+    token = tokens.sign("reauth", {"sub": str(user_id)}, cookies.REAUTH_LIFETIME)
+    cookies.set_reauth(response, token)
+    return response
+
+
 @router.get(
     "/oauth/{provider}/start",
     status_code=302,
@@ -107,6 +116,9 @@ def start_oauth(
         user = authenticate(request, session).user
         if service.provider_of(session, user.id) != provider:
             return _finish(_ACCOUNT_PAGE, "provider_error")
+        if get_settings().dev_login_enabled and service.is_dev_member(session, user.id):
+            # 개발용 회원은 소셜 계정이 없으므로 확인을 마친 것으로 본다.
+            return _reauthenticated(user.id)
         claims["sub"] = str(user.id)
     try:
         url = authorize_url(provider, claims["state"], claims["nonce"], mode == "reauth")
@@ -156,10 +168,7 @@ def finish_oauth(
             user_id = uuid.UUID(started["sub"])
             if not service.owns_identity(session, user_id, profile):
                 raise ProviderError("different account")
-            response = _finish(_ACCOUNT_PAGE, "reauthenticated")
-            token = tokens.sign("reauth", {"sub": str(user_id)}, cookies.REAUTH_LIFETIME)
-            cookies.set_reauth(response, token)
-            return response
+            return _reauthenticated(user_id)
         issued, is_new = service.sign_in(session, profile)
     except (ProviderError, ApiError) as exc:
         reason = exc.code if isinstance(exc, ApiError) else str(exc)
@@ -182,9 +191,36 @@ def dev_login(body: DevLogin, response: Response, session: SessionDep) -> None:
     if not get_settings().dev_login_enabled:
         raise ApiError("not_found")
     # 실제 제공자 회원 ID에는 콜론이 없으므로 진짜 회원과 겹치지 않는다.
-    profile = SocialProfile(body.provider, f"dev:{body.name}", None)
+    profile = SocialProfile(body.provider, f"{service.DEV_PREFIX}{body.name}", None)
     issued, _ = service.sign_in(session, profile)
     cookies.set_login(response, issued)
+
+
+@me_router.post(
+    "/withdrawal",
+    status_code=202,
+    summary="회원 탈퇴 (API-015)",
+    responses=error_responses(
+        "validation_error", "reauthentication_required", access="USER", writes=True
+    ),
+)
+def withdraw(
+    body: WithdrawalRequest,
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    session: SessionDep,
+    storage: StorageDep,
+) -> None:
+    """가입한 소셜 계정으로 5분 안에 본인 확인을 마쳐야 한다."""
+    try:
+        proof = tokens.verify("reauth", request.cookies.get(cookies.REAUTH_COOKIE, ""))
+    except jwt.InvalidTokenError:
+        raise ApiError("reauthentication_required") from None
+    if proof["sub"] != str(user.id):
+        raise ApiError("reauthentication_required")
+    withdrawal.start(session, storage, user)
+    cookies.clear_login(response)
 
 
 @me_router.get(

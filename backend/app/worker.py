@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from sqlalchemy import Engine
 
 from app.ai.provider import get_ai_services
+from app.albums import jobs as albums
+from app.auth import withdrawal
 from app.auth.notification_email import VERIFICATION_EMAIL
 from app.core.cleanup import delete_old_rows
 from app.core.db import get_engine
@@ -26,6 +28,9 @@ HANDLERS: Mapping[str, JobHandler] = {
     "photo_group": PHOTO_GROUP,
     documents.JOB_TYPE: documents.MEDICAL_DOCUMENT,
     "verification_email": VERIFICATION_EMAIL,
+    albums.PREPARE: albums.ALBUM_PREPARE,
+    albums.RENDER: albums.ALBUM_RENDER,
+    withdrawal.JOB_TYPE: withdrawal.ACCOUNT_DELETE,
     "daily_notifications": DAILY_NOTIFICATIONS,
 }
 POLL_SECONDS = 1.0

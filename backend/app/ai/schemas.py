@@ -136,6 +136,18 @@ class PhotoGrouping(BaseModel):
     groups: list[ProposedGroup] = Field(min_length=1)
 
 
+# --- 앨범 문구 ---
+
+
+class AlbumPageFacts(BaseModel):
+    """한 쪽에 넣을 저장된 기록. 문구는 여기에 있는 사실로만 쓴다."""
+
+    day: date
+    record: str | None = None  # 게시물 글
+    activity: str | None = None  # 활동 제목과 내용
+    comments: list[str] = Field(default_factory=list)  # 사진 설명
+
+
 # --- 진료 문서 ---
 
 

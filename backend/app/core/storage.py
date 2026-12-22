@@ -5,6 +5,7 @@
 
 import os
 import re
+import shutil
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -26,6 +27,10 @@ class FileStorage(Protocol):
 
     def delete(self, key: str) -> None:
         """이미 없으면 그냥 넘어간다. 다시 시도해도 안전하다."""
+        ...
+
+    def delete_folder(self, key: str) -> None:
+        """폴더와 그 안의 파일을 모두 지운다. 이미 없으면 그냥 넘어간다."""
         ...
 
 
@@ -56,6 +61,11 @@ class LocalStorage:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+    def delete_folder(self, key: str) -> None:
+        path = self._path(key)
+        if path.exists():
+            shutil.rmtree(path)
 
 
 @lru_cache

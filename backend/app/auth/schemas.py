@@ -58,3 +58,9 @@ class EmailVerificationToken(BaseModel):
     """알림용 이메일 수신 확인 요청 (API-014)"""
 
     token: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+
+
+class WithdrawalRequest(BaseModel):
+    """회원 탈퇴 요청 (API-015)"""
+
+    confirm: Literal[True] = Field(description="복구할 수 없음을 확인했는지")
