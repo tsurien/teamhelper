@@ -1,6 +1,7 @@
 """음식·질병 자료를 DB에 넣는다: python -m app.knowledge.seed
 
 자료는 seed_data.json에 있고, 원문을 옮기지 않고 한국어로 짧게 요약했다.
+근거가 부족한 자료는 "status": "pending"으로 두며, 챗봇은 이 자료로 답하지 않는다.
 여러 번 실행해도 같다. AI 키를 넣거나 빼면 임베딩이 달라지므로 다시 실행해야 한다.
 """
 
@@ -54,6 +55,67 @@ _SOURCES = {
         "https://www.akc.org/expert-advice/nutrition/fruits-vegetables-dogs-can-and-cant-eat/",
         date(2026, 12, 14),
     ),
+    "akc-dates": _SourcePage(
+        "미국 켄넬 클럽(AKC)",
+        "https://www.akc.org/expert-advice/nutrition/can-dogs-eat-dates/",
+        date(2025, 12, 4),
+    ),
+    "pv-fruits": _SourcePage(
+        "Preventive Vet",
+        "https://preventivevet.com/pets/safe-fruits-for-dogs-and-cats",
+        date(2024, 7, 5),
+    ),
+    "petmd-cat-fruits": _SourcePage(
+        "PetMD",
+        "https://www.petmd.com/cat/nutrition/which-fruits-can-cats-eat",
+        date(2025, 4, 22),
+    ),
+    "petmd-pomegranate": _SourcePage(
+        "PetMD",
+        "https://petmd.com/dog/nutrition/can-dogs-eat-pomegranate",
+        date(2023, 9, 28),
+    ),
+    "adoptapet-persimmon": _SourcePage(
+        "Adopt a Pet",
+        "https://www.adoptapet.com/blog/nutrition/can-dogs-eat-persimmons",
+        date(2024, 3, 20),
+    ),
+    "dogster-exotic": _SourcePage(
+        "Dogster",
+        "https://www.dogster.com/dog-nutrition/exotic-fruits-dogs-can-eat/",
+        date(2026, 10, 14),
+    ),
+    "dogster-goji": _SourcePage(
+        "Dogster",
+        "https://www.dogster.com/dog-nutrition/can-dogs-eat-goji-berries/",
+        date(2026, 10, 14),
+    ),
+    "dogster-durian": _SourcePage(
+        "Dogster",
+        "https://www.dogster.com/dog-nutrition/can-dogs-eat-durian/",
+        date(2026, 10, 14),
+    ),
+    "dogster-passionfruit": _SourcePage(
+        "Dogster",
+        "https://www.dogster.com/dog-nutrition/can-dogs-eat-passionfruit",
+        date(2026, 9, 9),
+    ),
+    "hepper-jujube": _SourcePage(
+        "Hepper",
+        "https://articles.hepper.com/can-dogs-eat-jujube/",
+        date(2025, 12, 23),
+    ),
+    "kormedi-melon": _SourcePage(
+        "코메디닷컴",
+        "https://kormedi.com/1411502/",
+        date(2022, 7, 30),
+    ),
+    # 원문에 날짜가 없어 확인한 날을 적는다. 검수 전 자료에만 쓴다.
+    "aspca-foods": _SourcePage(
+        "미국 동물학대방지협회(ASPCA)",
+        "https://www.aspca.org/pet-care/aspca-poison-control/people-foods-avoid-feeding-your-pets",
+        date(2026, 12, 22),
+    ),
     "merck-bronchitis": _SourcePage(
         "MSD 수의학 매뉴얼",
         f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheobronchitis-bronchitis-in-dogs",
@@ -88,6 +150,7 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
     vectors = embedder.embed([f"{row['subject']} {row['content']}" for row in rows])
     for row, vector in zip(rows, vectors, strict=True):
         source = _SOURCES[row["source"]]
+        status = row.get("status", "reviewed")
         values = {
             "category": row["category"],
             "species": row["species"],
@@ -98,9 +161,9 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
             "source_url": source.url,
             "license_note": _LICENSE,
             "source_updated_on": source.updated_on,
-            "review_status": "reviewed",
-            "reviewed_by": _REVIEWER,
-            "reviewed_on": _REVIEWED_ON,
+            "review_status": status,
+            "reviewed_by": _REVIEWER if status == "reviewed" else None,
+            "reviewed_on": _REVIEWED_ON if status == "reviewed" else None,
         }
         document = session.scalar(
             select(KnowledgeDocument).where(KnowledgeDocument.doc_key == row["doc_key"])

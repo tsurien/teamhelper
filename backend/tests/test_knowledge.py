@@ -134,6 +134,16 @@ def test_alias_and_close_vectors_are_found_but_far_ones_are_not(member: Member, 
     assert titles == ["[시험] 건포도 자료", "[시험] 청포도 주스 자료"]
 
 
+@pytest.mark.parametrize("other", [{"reviewed": False}, {"species": "cat"}])
+def test_known_food_without_usable_document_is_not_answered_with_a_similar_one(
+    member: Member, db: Session, other: dict
+):
+    _add(db, "포도", **other)
+    _add(db, "청포도 주스", vector_text="포도")
+    reply = member.say(member.talk(), "포도 먹어도 돼?")
+    assert "확인된 자료가 없어요" in _cards(reply)[0]["title"]
+
+
 def test_eating_warns_once_per_day_and_keeps_the_record(member: Member, db: Session):
     _add(db, "초콜릿")
     talk = member.talk()
@@ -180,8 +190,25 @@ def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
     for question, words in {
         "포도 먹어도 돼?": "포도와 건포도는 강아지에게 위험한 음식이에요",
         "사과 먹어도 돼?": "사과는 강아지가 먹어도 되는 과일이에요",
+        "단감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
+        "레몬 먹어도 돼?": "레몬과 라임은 강아지와 고양이 모두에게 주지 않는",
         "기관지염이 뭐야?": "기관지염은 숨이 지나는",
         "슬개골 탈구가 뭐야?": "슬개골 탈구는 무릎뼈가",
     }.items():
         [card] = _cards(member.say(talk, question))
         assert card["body"].startswith(words)
+    # 근거가 부족한 자료는 넣어 두기만 하고 답에는 쓰지 않는다.
+    [card] = _cards(member.say(talk, "유자 먹어도 돼?"))
+    assert "확인된 자료가 없어요" in card["title"]
+
+
+def test_seed_names_are_unique_per_species(db: Session):
+    seed(db, _embedder, "fake")
+    names = [
+        (document.category, species, name)
+        for document in db.scalars(select(KnowledgeDocument))
+        for species in (("dog", "cat") if document.species == "both" else (document.species,))
+        for name in (document.subject, *document.aliases)
+    ]
+    assert len(names) == len(set(names))
+    db.rollback()
