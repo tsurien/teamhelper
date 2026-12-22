@@ -5,6 +5,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from app.ai.schemas import (
@@ -19,6 +20,7 @@ from app.ai.schemas import (
     RecordContext,
     RecordExtraction,
 )
+from app.core.schemas import SearchConditions
 
 PHOTOS_PER_REVIEW = 2
 EMBEDDING_DIMENSIONS = 1536  # knowledge_chunks.embedding과 같아야 한다.
@@ -27,6 +29,12 @@ EMBEDDING_DIMENSIONS = 1536  # knowledge_chunks.embedding과 같아야 한다.
 class RecordExtractor(Protocol):
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
         """글에서 활동, 건강 메모, 몸무게, 질문을 나눠 뽑는다."""
+        ...
+
+
+class SearchParser(Protocol):
+    def parse(self, query: str, today: date) -> SearchConditions:
+        """ "작년 여름 바다 사진" 같은 문장을 검색 조건으로 바꾼다."""
         ...
 
 
@@ -72,6 +80,7 @@ class Embedder(Protocol):
 @dataclass(frozen=True)
 class AiServices:
     record_extractor: RecordExtractor
+    search_parser: SearchParser
     photo_reviewer: PhotoReviewer
     photo_grouper: PhotoGrouper
     document_masker: DocumentMasker

@@ -7,10 +7,12 @@
 import io
 import warnings
 from dataclasses import dataclass
+from datetime import date, datetime
 
 from fastapi import UploadFile
 from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 
+from app.core.clock import today_kst
 from app.core.errors import ApiError
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -18,6 +20,7 @@ MAX_PIXELS = 50_000_000
 THUMBNAIL_SIDE = 480
 # 원본은 긴 변 2048px까지만 남긴다. 작은 사진은 키우지 않는다(팀 결정, 화면·앨범 PDF에 충분한 크기).
 ORIGINAL_SIDE = 2048
+_EXIF_IFD, _TAKEN_AT = 0x8769, 0x9003
 _FORMATS = ("JPEG", "PNG", "WEBP")
 
 
@@ -27,6 +30,7 @@ class CleanImage:
     thumbnail: bytes
     width: int
     height: int
+    taken_on: date | None = None  # 사진 정보에 적힌 촬영일(FR-039)
 
 
 def read_upload(file: UploadFile) -> bytes:
@@ -67,6 +71,16 @@ def _jpeg(image: Image.Image, quality: int) -> bytes:
     return output.getvalue()
 
 
+def _taken_on(image: Image.Image) -> date | None:
+    """촬영일만 읽는다. 시계가 틀려 미래로 적힌 값은 버린다."""
+    try:
+        text = str(image.getexif().get_ifd(_EXIF_IFD).get(_TAKEN_AT, ""))
+        day = datetime.strptime(text[:10], "%Y:%m:%d").date()
+    except (ValueError, OSError, SyntaxError, KeyError, TypeError):
+        return None
+    return day if day <= today_kst() else None
+
+
 def clean_image(data: bytes) -> CleanImage:
     try:
         with warnings.catch_warnings():
@@ -74,6 +88,7 @@ def clean_image(data: bytes) -> CleanImage:
             with Image.open(io.BytesIO(data), formats=_FORMATS) as opened:
                 if opened.width * opened.height > MAX_PIXELS:
                     raise ApiError("file_too_large")
+                taken_on = _taken_on(opened)
                 image = _flatten(_to_srgb(ImageOps.exif_transpose(opened)))
     except (
         UnidentifiedImageError,
@@ -92,4 +107,5 @@ def clean_image(data: bytes) -> CleanImage:
         thumbnail=_jpeg(thumbnail, 80),
         width=image.width,
         height=image.height,
+        taken_on=taken_on,
     )

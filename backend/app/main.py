@@ -7,6 +7,7 @@ from app.activities.router import router as activities_router
 from app.auth.router import me_router, verification_router
 from app.auth.router import router as auth_router
 from app.chat.router import router as chat_router
+from app.chat.voice_router import router as voice_router
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.health import router as health_router
@@ -55,6 +56,7 @@ app.include_router(verification_router)
 app.include_router(pets_router)
 app.include_router(home_router)
 app.include_router(chat_router)
+app.include_router(voice_router)
 app.include_router(activities_router)
 app.include_router(feed_router)
 app.include_router(health_records_router)

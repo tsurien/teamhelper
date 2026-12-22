@@ -1,15 +1,17 @@
 """결과 카드 만들기 (API 설계서 6.8)."""
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from app.activities.models import Activity
 from app.ai.schemas import KnowledgeHit
-from app.chat.schemas import Card, CardDetail, CardKind
-from app.core.schemas import Ref
+from app.chat.schemas import Card, CardAction, CardDetail, CardKind
+from app.core.clock import KST
+from app.core.schemas import Ref, SearchConditions
 from app.health.models import HealthNote
 from app.health.service import SavedWeight
+from app.schedules.models import Schedule
 
 _ACTIVITY_NAMES = {"walk": "산책", "vet": "병원 방문", "grooming": "미용", "other": "활동"}
 _TIME_NAMES = {"morning": "아침", "afternoon": "오후", "evening": "저녁"}
@@ -23,6 +25,7 @@ def _card(
     body: str | None = None,
     target: Ref | None = None,
     details: list[CardDetail] | None = None,
+    actions: list[CardAction] | None = None,
 ) -> Card:
     return Card(
         kind=kind,
@@ -33,7 +36,7 @@ def _card(
         details=details or [],
         post_ids=[],
         photo_upload_id=None,
-        actions=[],
+        actions=actions or [],
     )
 
 
@@ -63,7 +66,12 @@ def saved_activity(activity: Activity, *, updated: bool = False) -> Card:
         details.append(_text("시각", activity.occurred_time.strftime("%H:%M")))
     if updated and activity.description:
         details.append(_text("내용", activity.description))
-    title = f"{name} 기록에 내용을 더했어요" if updated else f"{name} 기록을 저장했어요"
+    if updated:
+        title = f"{name} 기록에 내용을 더했어요"
+    elif activity.activity_type == "other":
+        title = "피드에 저장했어요"
+    else:
+        title = f"{name} 기록을 저장했어요"
     return _card("saved", title, target=_activity_ref(activity), details=details)
 
 
@@ -82,10 +90,10 @@ def photo_review(upload_id: uuid.UUID) -> Card:
     return card
 
 
-def saved_note(note: HealthNote, is_default_day: bool) -> Card:
+def saved_note(note: HealthNote, is_default_day: bool, *, updated: bool = False) -> Card:
     return _card(
         "saved",
-        "건강 메모를 저장했어요",
+        "건강 메모에 내용을 더했어요" if updated else "건강 메모를 저장했어요",
         target=Ref(type="health_note", id=note.id, date=note.noted_on),
         details=[
             _day("기록일", note.noted_on, is_default_day),
@@ -109,12 +117,74 @@ def saved_weight(saved: SavedWeight, is_default_day: bool) -> Card:
     )
 
 
-def ask_weight_unit(value: Decimal) -> Card:
-    return _card("question", f"{value.normalize():f}의 단위가 kg인가요, g인가요?")
+def saved_schedule(
+    schedule: Schedule, recurrence_text: str | None, remind_at: datetime | None, by_mail: bool
+) -> Card:
+    """다시 묻지 않도록 저장한 날짜, 시각, 반복, 알림을 함께 보여준다."""
+    details = [_text("날짜", schedule.starts_on.isoformat())]
+    if schedule.start_time:
+        details.append(_text("시각", schedule.start_time.strftime("%H:%M")))
+    if recurrence_text:
+        details.append(_text("반복", recurrence_text))
+    if schedule.ends_on:
+        details.append(_text("종료일", schedule.ends_on.isoformat()))
+    if schedule.schedule_type == "walk":
+        reminder = "보내지 않음 (산책 일정)"
+    elif remind_at is None:
+        reminder = "보내지 않음 (오전 6시가 지났어요)"
+    else:
+        day = remind_at.astimezone(KST).date()
+        when = "당일" if day == schedule.starts_on else f"{day.isoformat()}부터"
+        reminder = f"{when} 오전 6시 ({'앱과 이메일' if by_mail else '앱'})"
+    details.append(_text("알림", reminder))
+    return _card(
+        "saved",
+        f"{schedule.title} 일정을 저장했어요",
+        target=Ref(type="schedule", id=schedule.id, date=schedule.starts_on),
+        details=details,
+    )
 
 
-def follow_up(activity_id: uuid.UUID, day: date, question: str) -> Card:
-    return _card("follow_up", question, target=Ref(type="activity", id=activity_id, date=day))
+def ask_weight_unit(value: Decimal, actions: list[CardAction]) -> Card:
+    return _card("question", f"{value.normalize():f}의 단위가 kg인가요, g인가요?", actions=actions)
+
+
+def ask_schedule_date(question: str, actions: list[CardAction]) -> Card:
+    return _card("question", question, actions=actions)
+
+
+def follow_up(target: Ref, question: str) -> Card:
+    return _card("follow_up", question, target=target)
+
+
+def search_results(conditions: SearchConditions, post_ids: list[uuid.UUID], more: bool) -> Card:
+    if post_ids:
+        title = f"기록을 {len(post_ids)}개{' 넘게' if more else ''} 찾았어요"
+    else:
+        title = "조건에 맞는 기록을 찾지 못했어요"
+    details = []
+    if conditions.date_from or conditions.date_to:
+        first, last = conditions.date_from, conditions.date_to
+        value = f"{first or ''} ~ {last or ''}" if first != last else f"{first}"
+        details.append(_text("기간", value.strip()))
+    if conditions.activity_types:
+        names = ", ".join(_ACTIVITY_NAMES[kind] for kind in conditions.activity_types)
+        details.append(_text("활동", names))
+    if conditions.tags:
+        details.append(_text("태그", ", ".join(conditions.tags)))
+    if conditions.keywords:
+        details.append(_text("낱말", ", ".join(conditions.keywords)))
+    card = _card("search_results", title, details=details)
+    card.post_ids = post_ids
+    return card
+
+
+def ask_a_vet() -> Card:
+    return _card(
+        "notice",
+        "진단이나 약의 양은 제가 정해 드릴 수 없어요",
+        body="처방받은 동물병원에 문의해 주세요.",
+    )
 
 
 def notice(title: str, body: str | None = None) -> Card:

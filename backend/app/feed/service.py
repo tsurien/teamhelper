@@ -1,12 +1,26 @@
 """피드 게시물 저장."""
 
+from collections.abc import Iterable
+
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
-from app.feed.models import FeedPost
+from app.feed.models import FeedPost, FeedPostTag
+
+MAX_TAGS = 10
+_TAG_LENGTH = 20
 
 
-def add_text_post(session: Session, activity: Activity, content: str) -> FeedPost:
+def add_ai_tags(session: Session, post: FeedPost, tags: Iterable[str]) -> None:
+    """글에 나온 태그를 붙인다. 보호자가 피드에서 고치거나 지울 수 있다."""
+    names = dict.fromkeys(tag.strip().lstrip("#") for tag in tags)
+    kept = [name for name in names if 0 < len(name) <= _TAG_LENGTH][:MAX_TAGS]
+    session.add_all(FeedPostTag(post_id=post.id, tag=name, origin="ai") for name in kept)
+
+
+def add_text_post(
+    session: Session, activity: Activity, content: str, tags: Iterable[str] = ()
+) -> FeedPost:
     """사진 없이 글로 남긴 활동의 게시물. 활동과 같은 트랜잭션에서 저장한다."""
     post = FeedPost(
         user_id=activity.user_id,
@@ -22,4 +36,5 @@ def add_text_post(session: Session, activity: Activity, content: str) -> FeedPos
     )
     session.add(post)
     session.flush()
+    add_ai_tags(session, post, tags)
     return post

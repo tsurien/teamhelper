@@ -7,23 +7,11 @@ from typing import Annotated, Literal, Self
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from app.activities.schemas import Activity
+from app.ai.schemas import ScheduleType
 from app.core.clock import today_kst
 from app.core.schemas import ClockTime, Ref, reject_nulls
 from app.schedules.recurrence import format_rule, parse_rule
 
-ScheduleType = Literal[
-    "vet",
-    "medication",
-    "vaccination",
-    "grooming",
-    "hygiene",
-    "walk",
-    "exercise",
-    "care",
-    "training",
-    "outing",
-    "other",
-]
 OccurrenceStatus = Literal["planned", "done", "skipped"]
 ScheduleTitle = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)

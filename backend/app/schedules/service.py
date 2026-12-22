@@ -124,6 +124,14 @@ def extend_recurring(session: Session, now: datetime) -> None:
         _generate(session, schedule, schedule.generated_until + timedelta(days=1), now)
 
 
+def first_reminder(session: Session, schedule: Schedule) -> datetime | None:
+    return session.scalar(
+        select(func.min(ScheduleOccurrence.remind_at)).where(
+            ScheduleOccurrence.schedule_id == schedule.id
+        )
+    )
+
+
 # --- 조회 ---
 
 

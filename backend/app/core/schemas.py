@@ -98,6 +98,22 @@ class Page(BaseModel, Generic[T]):
     next_cursor: str | None
 
 
+class SearchConditions(BaseModel):
+    """피드 검색 조건 (6.6). 모두 비어 있으면 검색하지 않는다."""
+
+    date_from: date | None = None
+    date_to: date | None = None
+    activity_types: Annotated[list[ActivityType], Field(max_length=4)] = Field(default_factory=list)
+    tags: Tags = Field(default_factory=list)
+    keywords: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=50)]], Field(max_length=10)
+    ] = Field(default_factory=list)
+
+    @property
+    def is_empty(self) -> bool:
+        return not any(self.model_dump().values())
+
+
 class CursorQuery(BaseModel):
     limit: int
     cursor: str | None
@@ -136,6 +152,7 @@ __all__ = [
     "Page",
     "PastDate",
     "Ref",
+    "SearchConditions",
     "Tag",
     "Tags",
     "WeightKg",

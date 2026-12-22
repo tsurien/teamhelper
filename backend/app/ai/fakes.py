@@ -6,12 +6,13 @@ import re
 import uuid
 import zlib
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
 from PIL import Image
 
+from app.ai import korean_rules as rules
 from app.ai.interfaces import EMBEDDING_DIMENSIONS, PHOTOS_PER_REVIEW, AiServices
 from app.ai.schemas import (
     ActivityType,
@@ -33,21 +34,31 @@ from app.ai.schemas import (
     RecordExtraction,
     TimeOfDay,
 )
+from app.core.schemas import SearchConditions
 
 _ACTIVITIES: dict[str, tuple[ActivityType, str]] = {
     "산책": ("walk", "산책"),
     "병원": ("vet", "병원 방문"),
+    "재진": ("vet", "병원 방문"),
     "미용": ("grooming", "미용"),
+    "뛰어다녔": ("walk", "산책"),
 }
 _NOTES: dict[str, Literal["symptom", "medication"]] = {
     "기침": "symptom",
     "구토": "symptom",
+    "토했": "symptom",
     "설사": "symptom",
+    "콧물": "symptom",
     "약 먹": "medication",
     "투약": "medication",
 }
 _TIMES: dict[str, TimeOfDay] = {"아침": "morning", "오후": "afternoon", "저녁": "evening"}
-_FOODS = ("포도", "초콜릿", "양파")
+_FOODS = ("포도", "초콜릿", "초코릿", "양파", "마늘", "자일리톨", "마카다미아", "카페인", "커피")
+_ADVICE = re.compile(
+    r"(약|용량|처방|투약).*(더|얼마|몇|줄여|늘려|끊|먹여도|먹이면)|무슨\s*병|어떤\s*병|진단해"
+)
+_DISEASE = re.compile(r"([가-힣]{2,})\s*(?:뭐야|뭐예요|뭐에요|뭔가요|뭔데|무엇|어떤\s*병|증상)")
+_PARTICLE = re.compile(r"(이란|이라는|란|은|는|이|가|의)$")
 _NUMBER = r"(\d+(?:\.\d+)?)"
 _WEIGHT = re.compile(_NUMBER + r"\s*(kg|킬로|키로|그램|g)", re.IGNORECASE)
 _BARE_NUMBER = re.compile(_NUMBER + r"(?![\d.]*\s*(?:분|시간|시|번|마리|살|개월|일|월|년|장))")
@@ -67,50 +78,104 @@ def _weight(text: str, pet_name: str, day: date | None) -> ExtractedWeight | Non
     return None
 
 
+def _question(text: str, foods_text: str) -> KnowledgeQuestion | None:
+    food = next((word for word in _FOODS if word in foods_text), None)
+    if food:
+        ate = re.search(r"먹었|먹은|먹어\s*버|삼켰|주워\s*먹", text) is not None
+        if ate or "?" in text or "먹어도" in text:
+            return KnowledgeQuestion(category="food", subject=food, ate=ate)
+    if match := _DISEASE.search(text):
+        subject = _PARTICLE.sub("", match[1])
+        if len(subject) >= 2:
+            return KnowledgeQuestion(category="disease", subject=subject)
+    return None
+
+
 class FakeRecordExtractor:
+    """정해 둔 낱말만 찾는다. OPENAI_API_KEY가 없을 때 화면과 저장 흐름을 시험하는 용도이다."""
+
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
-        day = None
-        if "어제" in text:
-            day = context.today - timedelta(days=1)
-        elif "내일" in text:
-            day = context.today + timedelta(days=1)
+        if _ADVICE.search(text) and ("?" in text or "돼" in text or "될까" in text):
+            return RecordExtraction(asks_medical_advice=True)
+        if rules.is_search(text) or (
+            context.last_search
+            and re.search(r"그\s*중에?|거기서", text)
+            and not rules.is_past(text)
+        ):
+            conditions = rules.search_conditions(text, context.today, context.last_search)
+            return RecordExtraction(search=conditions)
 
         # 반려동물 이름이 음식 이름과 같아도 이름은 음식으로 보지 않는다("포도랑 산책했어").
         without_name = text.replace(context.pet_name, "") if context.pet_name else text
-        food = next((word for word in _FOODS if word in without_name), None)
-        ate = food is not None and "먹었" in text
-        question = None
-        if food and (ate or "?" in text):
-            question = KnowledgeQuestion(category="food", subject=food, ate=ate)
-        if question and not ate:
+        question = _question(text, without_name)
+        if question and not question.ate:
             return RecordExtraction(question=question)
 
+        schedules, rest = [], []
+        for sentence in re.split(r"(?<=[.!?\n])\s+", text):
+            found = rules.find_schedules(sentence, context.today)
+            schedules += found
+            if not found:
+                rest.append(sentence)
+        result = self._records(" ".join(rest), context)
+        result.schedules, result.question = schedules, question
+        if context.open_question and "언제인가요" in context.open_question:
+            result.answer_date = rules.find_date(text, context.today, future=True)
+        if question:
+            day = rules.find_date(text, context.today)
+            result.activities = [
+                item for item in result.activities if item.activity_type != "other"
+            ]
+            result.health_notes = [
+                ExtractedHealthNote(note_type="other", content=text, noted_on=day)
+            ]
+        has_record = bool(
+            schedules
+            or result.health_notes
+            or result.weight
+            or any(item.activity_type != "other" for item in result.activities)
+        )
+        says_how_long = re.search(r"\d+\s*(분|시간)", text) is not None
+        result.answers_open_question = context.open_question is not None and (
+            says_how_long or not (has_record or "?" in text or context.pet_name in text)
+        )
+        if result.answers_open_question:  # 답을 새 일상 기록으로 한 번 더 저장하지 않는다.
+            result.activities = [
+                item for item in result.activities if item.activity_type != "other"
+            ]
+        return result
+
+    def _records(self, text: str, context: RecordContext) -> RecordExtraction:
+        day = rules.find_date(text, context.today)
+        if day == context.today and "오늘" not in text:
+            day = None
         time_of_day = next((value for word, value in _TIMES.items() if word in text), None)
         note_type = next((kind for word, kind in _NOTES.items() if word in text), None)
-        result = RecordExtraction(
+        weight = _weight(text, context.pet_name, day)
+        kinds = dict.fromkeys(found for word, found in _ACTIVITIES.items() if word in text)
+        if not kinds and not note_type and not weight and rules.is_past(text):
+            kinds = {("other", " ".join(text.split())[:60]): None}  # 하루의 장면을 그대로 남긴다.
+        return RecordExtraction(
             activities=[
                 ExtractedActivity(
-                    activity_type=kind, title=title, occurred_on=day, time_of_day=time_of_day
+                    activity_type=kind,
+                    title=title,
+                    occurred_on=day,
+                    time_of_day=time_of_day,
+                    tags=rules.find_tags(text),
                 )
-                for word, (kind, title) in _ACTIVITIES.items()
-                if word in text
+                for kind, title in kinds
             ],
             health_notes=[ExtractedHealthNote(note_type=note_type, content=text, noted_on=day)]
             if note_type
             else [],
-            weight=_weight(text, context.pet_name, day),
-            question=question,
+            weight=weight,
         )
-        if ate:
-            result.health_notes.append(
-                ExtractedHealthNote(note_type="other", content=text, noted_on=day)
-            )
-        has_record = bool(result.activities or result.health_notes or result.weight)
-        says_how_long = re.search(r"\d+\s*(분|시간)", text) is not None
-        result.answers_open_question = context.open_question is not None and (
-            says_how_long or not (has_record or "?" in text)
-        )
-        return result
+
+
+class FakeSearchParser:
+    def parse(self, query: str, today: date) -> SearchConditions:
+        return rules.search_conditions(query, today)
 
 
 def _situation(photo: PhotoInput) -> str:
@@ -149,6 +214,8 @@ class FakePhotoGrouper:
         for summary in summaries:
             by_situation.setdefault(summary.situation, []).append(summary.photo_id)
         activity = _first_activity(text or "")
+        if activity is None and text and rules.is_past(text):
+            activity = ("other", text)
         return PhotoGrouping(
             groups=[
                 ProposedGroup(
@@ -212,6 +279,7 @@ def _bigram_vector(text: str) -> list[float]:
 def fake_ai_services() -> AiServices:
     return AiServices(
         record_extractor=FakeRecordExtractor(),
+        search_parser=FakeSearchParser(),
         photo_reviewer=FakePhotoReviewer(),
         photo_grouper=FakePhotoGrouper(),
         document_masker=FakeDocumentMasker(),
