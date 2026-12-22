@@ -68,7 +68,11 @@ _ASKED_FOODS = (
     "브로콜리",
 )
 _ASKED_FOODS += ("호박", "토마토", "체리", "버섯", "치즈", "삼겹살", "닭뼈", "맥주")
-_ASKED_FOODS += ("참외", "복숭아", "자두", "망고", "키위", "레몬", "단감", "유자", "스타프루트")
+# 목록에 없는 음식은 "감 먹어도 돼?"처럼 먹다·주다 바로 앞의 낱말을 음식으로 본다.
+_ASKED_WORD = re.compile(
+    r"([가-힣]+)\s+(?:(?:조금|좀|많이|매일|가끔)\s+)?(?:먹어도|먹여도|먹이면|먹으면|줘도|주면)"
+)
+_NOT_FOOD = re.compile(r"^(강아지|고양이|반려|우리|얘|애|아이|이거|그거|저거|이것|그것|뭐|뭘)|약$")
 _ADVICE = re.compile(
     r"(약|용량|처방|투약).*(더|얼마|몇|줄여|늘려|끊|먹여도|먹이면)|무슨\s*병|어떤\s*병|진단해"
 )
@@ -103,6 +107,10 @@ def _question(text: str, foods_text: str) -> KnowledgeQuestion | None:
         food = next((word for word in _ASKED_FOODS if word in foods_text), None)
         if food:
             return KnowledgeQuestion(category="food", subject=food)
+        if match := _ASKED_WORD.search(foods_text):
+            subject = re.sub(r"(?<=.)(을|를|은|는)$", "", match[1])
+            if not _NOT_FOOD.search(subject):
+                return KnowledgeQuestion(category="food", subject=subject)
     if match := _DISEASE.search(text):
         subject = _PARTICLE.sub("", match[1])
         if len(subject) >= 2:

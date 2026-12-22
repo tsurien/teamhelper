@@ -190,6 +190,8 @@ def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
     for question, words in {
         "포도 먹어도 돼?": "포도와 건포도는 강아지에게 위험한 음식이에요",
         "사과 먹어도 돼?": "사과는 강아지가 먹어도 되는 과일이에요",
+        "강아지가 감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
+        "배는 조금 줘도 돼?": "배는 강아지에게 과육만",
         "단감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
         "레몬 먹어도 돼?": "레몬과 라임은 강아지와 고양이 모두에게 주지 않는",
         "기관지염이 뭐야?": "기관지염은 숨이 지나는",
@@ -198,8 +200,9 @@ def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
         [card] = _cards(member.say(talk, question))
         assert card["body"].startswith(words)
     # 근거가 부족한 자료는 넣어 두기만 하고 답에는 쓰지 않는다.
-    [card] = _cards(member.say(talk, "유자 먹어도 돼?"))
-    assert "확인된 자료가 없어요" in card["title"]
+    for question in ("유자 먹어도 돼?", "두부 먹어도 돼?"):
+        [card] = _cards(member.say(talk, question))
+        assert "확인된 자료가 없어요" in card["title"]
 
 
 def test_seed_names_are_unique_per_species(db: Session):
