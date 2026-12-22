@@ -109,7 +109,7 @@ def create_schedule(
 
 
 def extend_recurring(session: Session, now: datetime) -> None:
-    """작업자가 매일 부른다. 반복 일정의 회차를 앞으로 더 만든다."""
+    """작업자가 매일 부른다. 반복 일정의 회차를 앞으로 더 만든다. commit하지 않는다."""
     today = now.astimezone(KST).date()
     schedules = session.scalars(
         select(Schedule)
@@ -122,7 +122,6 @@ def extend_recurring(session: Session, now: datetime) -> None:
     ).all()
     for schedule in schedules:
         _generate(session, schedule, schedule.generated_until + timedelta(days=1), now)
-    session.commit()
 
 
 # --- 조회 ---

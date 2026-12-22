@@ -7,12 +7,16 @@ from collections.abc import Mapping
 from sqlalchemy import Engine
 
 from app.ai.provider import get_ai_services
+from app.auth.notification_email import VERIFICATION_EMAIL
+from app.core.cleanup import delete_old_rows
 from app.core.db import get_engine
 from app.core.jobs import FILE_DELETE, JobContext, JobHandler, run_next
 from app.core.storage import get_storage
 from app.feed.review import PHOTO_GROUP, PHOTO_REVIEW
 from app.feed.uploads import delete_expired
 from app.health import documents
+from app.notifications.emails import send_due
+from app.notifications.reminders import DAILY_NOTIFICATIONS, enqueue_daily
 
 logger = logging.getLogger("crumbie.jobs")
 
@@ -21,10 +25,13 @@ HANDLERS: Mapping[str, JobHandler] = {
     "photo_review": PHOTO_REVIEW,
     "photo_group": PHOTO_GROUP,
     documents.JOB_TYPE: documents.MEDICAL_DOCUMENT,
+    "verification_email": VERIFICATION_EMAIL,
+    "daily_notifications": DAILY_NOTIFICATIONS,
 }
 POLL_SECONDS = 1.0
 ERROR_WAIT_SECONDS = 30.0
 CLEANUP_SECONDS = 600.0
+NOTIFY_SECONDS = 20.0
 
 
 def default_context() -> JobContext:
@@ -47,6 +54,7 @@ class Worker:
             for index in range(threads)
         ]
         self._threads.append(threading.Thread(target=self._clean, name="cleanup", daemon=True))
+        self._threads.append(threading.Thread(target=self._notify, name="notify", daemon=True))
 
     def start(self) -> None:
         for thread in self._threads:
@@ -71,5 +79,18 @@ class Worker:
             try:
                 delete_expired(get_engine())
                 documents.expire(get_engine(), get_storage())
+                delete_old_rows(get_engine())
             except Exception as exc:
                 logger.error("cleanup error: %s", type(exc).__name__)
+
+    def _notify(self) -> None:
+        """오전 6시(한국 시각)의 알림 작업을 넣고, 보낼 때가 된 메일을 보낸다."""
+        wait = 0.0
+        while not self._stop.wait(wait):
+            try:
+                enqueue_daily(get_engine())
+                send_due(get_engine())
+                wait = NOTIFY_SECONDS
+            except Exception as exc:
+                logger.error("notify error: %s", type(exc).__name__)
+                wait = ERROR_WAIT_SECONDS

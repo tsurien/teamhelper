@@ -1,4 +1,4 @@
-"""계정·인증 API (API-003~007)."""
+"""계정·인증 API (API-003~007, 011~014)."""
 
 import hmac
 import logging
@@ -10,7 +10,7 @@ import jwt
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
-from app.auth import cookies, service
+from app.auth import cookies, notification_email, service
 from app.auth.examples import ME
 from app.auth.providers import (
     ProviderError,
@@ -18,7 +18,16 @@ from app.auth.providers import (
     authorize_url,
     fetch_profile,
 )
-from app.auth.schemas import DevLogin, Me, OAuthMode, Provider
+from app.auth.schemas import (
+    DevLogin,
+    EmailVerificationToken,
+    Me,
+    NotificationEmailUpdate,
+    NotificationSettings,
+    NotificationSettingsUpdate,
+    OAuthMode,
+    Provider,
+)
 from app.core import tokens
 from app.core.config import get_settings
 from app.core.db import SessionDep
@@ -36,6 +45,7 @@ from app.core.stub import example
 logger = logging.getLogger("crumbie.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 me_router = APIRouter(prefix="/api/v1/me", tags=["auth"])
+verification_router = APIRouter(prefix="/api/v1/notification-email-verifications", tags=["auth"])
 
 # 인증을 마친 뒤 이동할 화면
 _LOGIN_PAGE, _HOME_PAGE, _PET_PAGE, _ACCOUNT_PAGE = "/login", "/", "/account/pets", "/account"
@@ -185,3 +195,48 @@ def dev_login(body: DevLogin, response: Response, session: SessionDep) -> None:
 )
 def read_me(user: CurrentUser, session: SessionDep) -> Me:
     return service.read_me(session, user)
+
+
+@me_router.get(
+    "/notification-settings",
+    response_model=NotificationSettings,
+    summary="알림 설정 조회 (API-011)",
+    responses=error_responses(access="USER"),
+)
+def read_notification_settings(user: CurrentUser, session: SessionDep) -> NotificationSettings:
+    return notification_email.read_settings(session, user)
+
+
+@me_router.put(
+    "/notification-settings/email",
+    response_model=NotificationSettings,
+    summary="알림용 이메일 등록·변경 (API-012)",
+    responses=error_responses("validation_error", "too_many_requests", access="USER", writes=True),
+)
+def save_notification_email(
+    body: NotificationEmailUpdate, user: CurrentUser, session: SessionDep
+) -> NotificationSettings:
+    return notification_email.save_email(session, user, body.email)
+
+
+@me_router.patch(
+    "/notification-settings",
+    response_model=NotificationSettings,
+    summary="알림 설정 변경 (API-013)",
+    responses=error_responses("validation_error", "invalid_status", access="USER", writes=True),
+)
+def update_notification_settings(
+    body: NotificationSettingsUpdate, user: CurrentUser, session: SessionDep
+) -> NotificationSettings:
+    return notification_email.set_enabled(session, user, body.email_enabled)
+
+
+@verification_router.post(
+    "",
+    status_code=204,
+    summary="알림용 이메일 수신 확인 (API-014)",
+    responses=error_responses("validation_error", "invalid_token", access="PUBLIC"),
+)
+def verify_notification_email(body: EmailVerificationToken, session: SessionDep) -> None:
+    """메일 링크로 열린 화면이 부른다. 로그인하지 않은 기기에서도 되고 로그인시키지 않는다."""
+    notification_email.verify(session, body.token)

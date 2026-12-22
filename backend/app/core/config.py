@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     # 질문과 자료 조각의 거리(코사인)가 이보다 멀면 근거로 쓰지 않는다(잠정값).
     knowledge_max_distance: float = Field(default=0.6, gt=0, le=2)
 
+    # 알림 메일. 계정과 비밀번호가 없으면 보내지 않고 파일로 남긴다(로컬에서만).
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    # 알림 메일이 두 번 모두 실패하면 알릴 운영 담당자 주소
+    operator_email: str | None = None
+
     # 카카오·구글 없이 로그인하는 개발용 API. 운영 환경에서는 켤 수 없다.
     dev_login_enabled: bool = False
 
