@@ -199,6 +199,61 @@ _SOURCES = {
         "https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/respiratory-infections",
         date(2018, 6, 1),
     ),
+    "merck-cystitis-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/kidney-and-urinary-tract-disorders-of-dogs/infectious-diseases-of-the-urinary-system-in-dogs",
+        date(2026, 10, 1),
+    ),
+    "merck-spine-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/brain-spinal-cord-and-nerve-disorders-of-dogs/disorders-of-the-spinal-column-and-cord-in-dogs",
+        date(2026, 7, 1),
+    ),
+    "merck-pituitary-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/hormonal-disorders-of-dogs/disorders-of-the-pituitary-gland-in-dogs",
+        date(2024, 9, 1),
+    ),
+    "merck-thyroid-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/hormonal-disorders-of-dogs/disorders-of-the-thyroid-gland-in-dogs",
+        date(2024, 9, 1),
+    ),
+    "merck-heart-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/heart-and-blood-vessel-disorders-of-dogs/acquired-heart-and-blood-vessel-disorders-in-dogs",
+        date(2025, 11, 1),
+    ),
+    "merck-dental-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/digestive-disorders-of-dogs/dental-disorders-of-dogs",
+        date(2025, 10, 1),
+    ),
+    "cornell-parvo": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/parvovirus-transmission-treatment",
+        date(2024, 4, 1),
+    ),
+    "cornell-epilepsy": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/idiopathic-epilepsy-dogs",
+        date(2025, 4, 1),
+    ),
+    "cornell-gdv": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/gastric-dilatation-volvulus-gdv-or-bloat",
+        date(2025, 4, 1),
+    ),
+    "cornell-fip": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/3928",
+        date(2024, 1, 1),
+    ),
+    "cornell-asthma": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/4085",
+        date(2014, 7, 1),
+    ),
     "merck-bronchitis": _SourcePage(
         "MSD 수의학 매뉴얼",
         f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheobronchitis-bronchitis-in-dogs",

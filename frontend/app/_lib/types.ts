@@ -357,6 +357,8 @@ export type Message = {
   input_source: "text" | "voice" | null;
   photo_upload_id: string | null;
   photo_ids: string[];
+  /** 결과 카드 위에 보여 주는 받아주는 말 */
+  opening: string | null;
   cards: Card[];
   sources: Source[];
   created_at: string;

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai.interfaces import AiServices
 from app.auth.models import User
-from app.chat import schemas
+from app.chat import schemas, tone
 from app.chat.models import Conversation, Message, MessageAttachment
 from app.chat.recorder import Recorded, Recorder
 from app.chat.replies import add_reply
@@ -115,6 +115,7 @@ def _to_schemas(session: Session, rows: Sequence[Message]) -> list[schemas.Messa
                 input_source=row.input_source,
                 photo_upload_id=uploads.get(row.id),
                 photo_ids=photo_ids.get(row.id, []),
+                opening=result.get("opening"),
                 cards=result.get("cards", []),
                 sources=result.get("sources", []),
                 created_at=row.created_at,
@@ -208,6 +209,19 @@ def _reply(
     now: datetime,
 ) -> schemas.ChatReply:
     user_message.intents = recorded.intents
+    # 경고와 질문의 답은 정해진 문구만 보여 준다.
+    is_guidance = any(card.kind in ("warning", "answer") for card in recorded.cards)
+    pet_name = session.get_one(Pet, conversation.pet_id).name
+    opening = (
+        None
+        if is_guidance
+        else tone.opening(
+            recorded.saved,
+            user_message.content,
+            pet_name,
+            has_question=any(card.kind in ("question", "follow_up") for card in recorded.cards),
+        )
+    )
     assistant_message = add_reply(
         session,
         conversation,
@@ -215,6 +229,7 @@ def _reply(
         after=now,
         sources=recorded.sources,
         pet_names=recorded.pet_names,
+        opening=opening,
     )
 
     user_out, assistant_out = _to_schemas(session, [user_message, assistant_message])

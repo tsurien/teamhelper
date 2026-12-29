@@ -21,6 +21,7 @@ MESSAGES: dict[str, Any] = {
             "input_source": None,
             "photo_upload_id": None,
             "photo_ids": [],
+            "opening": "초코 산책 다녀왔군요!",
             "cards": [
                 {
                     "kind": "saved",

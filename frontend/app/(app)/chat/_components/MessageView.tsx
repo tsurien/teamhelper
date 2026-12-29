@@ -62,7 +62,14 @@ export function MessageView({ message, isLast, busy, onAction, onAsk, onRefresh 
     );
 
   if (message.cards.length === 0) return <AiMessage>{message.content}</AiMessage>;
-  return message.cards.map((card, i) => <CardView key={i} card={card} sources={message.sources} canPress={isLast && !busy} onAction={onAction} onAsk={onAsk} onRefresh={onRefresh} />);
+  return (
+    <>
+      {message.opening && <AiMessage>{message.opening}</AiMessage>}
+      {message.cards.map((card, i) => (
+        <CardView key={i} card={card} sources={message.sources} canPress={isLast && !busy} onAction={onAction} onAsk={onAsk} onRefresh={onRefresh} />
+      ))}
+    </>
+  );
 }
 
 function CardView({

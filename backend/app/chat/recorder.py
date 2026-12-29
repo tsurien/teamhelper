@@ -25,7 +25,7 @@ from app.ai.schemas import (
     RecordExtraction,
 )
 from app.auth.models import NotificationSettings, User
-from app.chat import cards
+from app.chat import cards, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.guidance import from_button, guide
 from app.chat.models import Conversation, Message, PhotoSearchState
@@ -80,6 +80,7 @@ class Recorded:
     intents: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
     pet_names: dict[str, NameStatus] = field(default_factory=dict)
+    saved: list[str] = field(default_factory=list)  # 저장한 기록의 종류. 받아주는 말을 고른다.
 
 
 class Recorder:
@@ -148,6 +149,12 @@ class Recorder:
                 self._answer_who(*told, asked_name, ai)
                 return self._result
 
+        if not self._batch and (
+            card := tone.before_ai(self._message.content.strip(), self._pet.name)
+        ):
+            self._result.cards.append(card)
+            return self._result
+
         if not self._batch and _ALBUM_REQUEST.search(self._message.content):
             self._result.cards.append(cards.album_link())
             return self._result
@@ -160,6 +167,7 @@ class Recorder:
 
         if self._batch:
             self._result.cards.append(cards.photo_review(self._batch.id))
+            self._result.saved.append("photo")
             if not self._message.content:  # 사진만 보냈다.
                 uploads.hold_activities(self._session, self._batch, [])
                 return self._result
@@ -192,7 +200,7 @@ class Recorder:
         if visit:
             self._link_visit(visit["fields"])
         if not self._result.cards:
-            self._notice("산책, 병원, 미용, 건강 메모, 몸무게, 일정을 글로 남길 수 있어요.")
+            self._result.cards.append(tone.small_talk(self._message.content, self._pet.name))
         return self._result
 
     # --- 되묻기와 후속 질문의 답 ---
@@ -258,6 +266,7 @@ class Recorder:
         feed.add_text_post(self._session, activity, f"{name} 다녀왔어요", [])
         row.activity_id = activity.id
         self._result.intents.append("activity")
+        self._result.saved.append(activity.activity_type)
         self._result.cards.append(cards.saved_activity(activity))
         if question := ask_follow_up(self._conversation, [activity]):
             self._result.cards.append(question)
@@ -420,6 +429,7 @@ class Recorder:
         """새 기록을 만들지 않고 방금 저장한 기록을 보충한다."""
         answer = self._message.content
         self._result.intents.append("follow_up_answer")
+        self._result.saved.append("updated")
         if isinstance(target, HealthNote):
             target.content = f"{target.content}\n{answer}"
             self._session.flush()
@@ -492,7 +502,8 @@ class Recorder:
         if extraction.search:
             self._search(extraction.search)
         self._save_schedules(extraction.schedules)
-        # 질문은 한 번에 하나만 한다.
+        # 질문은 한 번에 하나만 한다. 떠나보낸 이야기에는 묻지 않는다.
+        can_ask = can_ask and not tone.is_farewell(self._message.content)
         if can_ask and (question := ask_follow_up(self._conversation, saved, notes)):
             self._result.cards.append(question)
 
@@ -536,6 +547,7 @@ class Recorder:
             else:
                 feed.add_text_post(self._session, activity, content, item.tags)
             saved.append(activity)
+            self._result.saved.append(activity.activity_type)
             self._result.cards.append(cards.saved_activity(activity))
         if saved:
             self._result.intents.append("activity")
@@ -560,6 +572,7 @@ class Recorder:
             if "health_note" not in self._result.intents:
                 self._result.intents.append("health_note")
             saved.append(note)
+            self._result.saved.append(note.note_type)
         return saved
 
     def _save_schedules(self, items: list[ExtractedSchedule]) -> None:
@@ -604,6 +617,7 @@ class Recorder:
             source_message_id=self._message.id,
             now=self._now,
         )
+        self._result.saved.append("schedule")
         settings = self._session.get(NotificationSettings, self._user.id)
         self._result.cards.append(
             cards.saved_schedule(
@@ -632,6 +646,7 @@ class Recorder:
             weight_kg=weight_kg,
             measured_on=day,
         )
+        self._result.saved.append("weight")
         self._result.cards.append(cards.saved_weight(saved, is_default_day))
 
     # --- 질문과 안내 ---

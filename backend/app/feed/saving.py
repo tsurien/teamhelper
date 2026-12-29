@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.schemas import ExtractedActivity
-from app.chat import cards
+from app.chat import cards, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.models import Conversation, Message
 from app.chat.replies import add_reply
@@ -18,6 +18,7 @@ from app.core.schemas import ActivityType
 from app.feed.models import FeedPost, FeedPostTag, Photo, UploadBatch
 from app.feed.proposal import Proposal
 from app.feed.service import add_ai_tags
+from app.pets.models import Pet
 
 _TITLES: dict[ActivityType, str] = {
     "walk": "산책",
@@ -51,6 +52,7 @@ class _Saver:
         self._spoken_dates = {
             group.activity_date for group in proposal.groups if group.activity_date_source == "user"
         }
+        self.spoken_text = self._message.content if self._message else ""
         self.activities: list[Activity] = []
         self.posts: list[FeedPost] = []
 
@@ -172,11 +174,13 @@ def save_groups(
     batch.proposal = None
     session.flush()
     if conversation:
-        _reply(session, conversation, saver, now)
+        _reply(session, conversation, saver, now, saver.spoken_text)
     return photo_posts
 
 
-def _reply(session: Session, conversation: Conversation, saver: _Saver, now: datetime) -> None:
+def _reply(
+    session: Session, conversation: Conversation, saver: _Saver, now: datetime, text: str
+) -> None:
     replies = [cards.saved_activity(activity) for activity in saver.activities]
     replies += [
         cards.saved_post(post.id, post.activity_date, post.activity_date_source)
@@ -186,4 +190,11 @@ def _reply(session: Session, conversation: Conversation, saver: _Saver, now: dat
     question = ask_follow_up(conversation, saver.activities)
     if question:
         replies.append(question)
-    add_reply(session, conversation, replies, after=max(now, conversation.last_message_at or now))
+    kinds = [activity.activity_type for activity in saver.activities] or ["saved_photo"]
+    pet_name = session.get_one(Pet, conversation.pet_id).name
+    # 사진을 받았을 때 이미 걱정하는 말을 했으면 되풀이하지 않는다. 사진을 더 달라고도 하지 않는다.
+    opening = (
+        None if tone.sounds_hurt(text) else tone.opening(kinds, text, pet_name, has_question=True)
+    )
+    after = max(now, conversation.last_message_at or now)
+    add_reply(session, conversation, replies, after=after, opening=opening)

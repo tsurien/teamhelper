@@ -267,7 +267,7 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
             ) : pending || documentFile ? null : (
               <div className="chat-welcome">
                 <Mascot size={64} />
-                <h2>무엇을 도와드릴까요?</h2>
+                <h2>반가워요! 오늘 {pet.name}의 하루는 어땠나요?</h2>
                 <p className="muted small">
                   사진과 활동, 건강, 일정은 알려주시면 바로 저장해요.
                   <br />

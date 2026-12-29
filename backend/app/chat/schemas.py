@@ -118,6 +118,7 @@ class Message(BaseModel):
     input_source: InputSource | None
     photo_upload_id: uuid.UUID | None
     photo_ids: list[uuid.UUID]
+    opening: str | None = None  # 결과 카드 위에 보여 주는 받아주는 말
     cards: list[Card]
     sources: list[Source]
     created_at: datetime
