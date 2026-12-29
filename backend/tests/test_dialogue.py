@@ -16,7 +16,7 @@ from app.activities.models import Activity
 from app.ai.fakes import FakePhotoReviewer, fake_ai_services
 from app.ai.provider import get_ai_services
 from app.ai.schemas import PhotoInput, PhotoSummary
-from app.chat import warmth
+from app.chat import dialogue, warmth
 from app.core.clock import today_kst
 from app.core.jobs import JobContext
 from app.core.storage import LocalStorage
@@ -96,6 +96,29 @@ def test_a_correction_replaces_the_old_value(member: Member, db: Session):
     assert walk.occurred_on == today_kst() - timedelta(days=1)
     [post] = _rows(db, FeedPost, member)
     assert post.activity_date == walk.occurred_on
+
+
+@pytest.mark.parametrize(
+    ("before", "label", "value", "after"),
+    [
+        ("40분 산책했어", "시간", "30분", "30분 산책했어"),
+        ("한강공원에서 40분 걸었어", "장소", "보라매공원", "보라매공원에서 40분 걸었어"),
+        ("친구를 만났어", "시간", "30분", "친구를 만났어\n시간: 30분"),
+        ("시간: 40분\n장소: 한강공원", "시간", "30분", "장소: 한강공원\n시간: 30분"),
+        (None, "장소", "보라매공원", "장소: 보라매공원"),
+    ],
+)
+def test_the_old_value_does_not_stay(before: str | None, label: str, value: str, after: str):
+    assert dialogue.set_line(before, label, value) == after
+
+
+def test_the_feed_is_corrected_too(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "오늘 40분 산책했어")
+    _say(member, talk, "아 40분 아니고 30분")
+    [walk], [post] = _rows(db, Activity, member), _rows(db, FeedPost, member)
+    assert "40분" not in f"{walk.description} {post.content}"
+    assert "30분" in post.content
 
 
 def test_not_knowing_is_fine_and_not_asked_again(member: Member, db: Session):

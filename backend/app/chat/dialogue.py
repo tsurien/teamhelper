@@ -122,15 +122,16 @@ def _line(description: str | None, label: str) -> str | None:
 
 
 def _activity_slots(activity: Activity) -> dict[str, str]:
-    said = f"{activity.raw_text or ''}\n{activity.description or ''}"
+    now, said = activity.description or "", activity.raw_text or ""
     found: dict[str, str] = {"date": activity.occurred_on.isoformat()}
     if activity.occurred_time:
         found["time"] = activity.occurred_time.strftime("%H:%M")
     if activity.activity_type == "walk":
-        if length := _line(activity.description, "시간") or recall.duration_in(said):
+        if length := _line(now, "시간") or recall.duration_in(now) or recall.duration_in(said):
             found["duration"] = length
-        place = _line(activity.description, "장소") or next(iter(recall.places(said)), None)
-        if place or _WHERE.search(said):
+        names = sorted(recall.places(now) or recall.places(said))
+        place = _line(now, "장소") or next(iter(names), None)
+        if place or _WHERE.search(f"{said}\n{now}"):
             found["place"] = place or "말함"
     elif activity.description:
         found["detail"] = activity.description[:80]
@@ -295,10 +296,12 @@ def _fill_activity(session: Session, row: Activity, slot: str, value: str, today
         if length is None:
             return False
         row.description = set_line(row.description, "시간", length)
+        _fix_posts(session, row, "시간", length)
     elif slot == "place":
         if not 1 < len(value) <= 30:
             return False
         row.description = set_line(row.description, "장소", value)
+        _fix_posts(session, row, "장소", value)
     elif slot == "date":
         day = parse_date(value)
         if day is None or day > today:
@@ -345,13 +348,31 @@ def _fill_schedule(
 
 
 def set_line(description: str | None, label: str, value: str) -> str:
-    """ "시간: 40분"처럼 칸마다 한 줄로 적는다. 같은 칸이 있으면 바꾼다."""
-    lines = [
+    """ "시간: 40분"처럼 칸마다 한 줄로 적는다. 처음 한 말에 옛 값이 있으면 그 자리를 고친다."""
+    kept = [
         line
         for line in (description or "").split("\n")
         if line and not line.startswith(f"{label}: ")
     ]
-    return "\n".join([*lines, f"{label}: {value}"])
+    for index, line in enumerate(kept):
+        if not re.match(r"(?:시간|장소): ", line) and (fixed := _swap(line, label, value)):
+            kept[index] = fixed
+            return "\n".join(kept)
+    return "\n".join([*kept, f"{label}: {value}"])
+
+
+def _swap(line: str, label: str, value: str) -> str | None:
+    """글 속의 옛 값이 하나로 분명하면 새 값으로 바꾼 글을 준다."""
+    olds = {recall.duration_in(line)} if label == "시간" else recall.places(line)
+    old = next(iter(olds)) if len(olds) == 1 else None
+    return line.replace(old, value) if old and line.count(old) == 1 else None
+
+
+def _fix_posts(session: Session, row: Activity, label: str, value: str) -> None:
+    """피드에 올라간 글에도 옛 값이 남지 않게 한다."""
+    for post in session.scalars(select(FeedPost).where(FeedPost.activity_id == row.id)):
+        if post.content and (fixed := _swap(post.content, label, value)):
+            post.content = fixed
 
 
 def parse_date(value: str) -> date | None:

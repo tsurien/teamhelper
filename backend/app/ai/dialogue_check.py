@@ -60,7 +60,7 @@ CASES: list[tuple[str, list[str], Callable[[Saved], bool]]] = [
     (
         "고쳐 말하기",
         ["오늘 40분 산책했어", "아 40분 아니고 30분"],
-        lambda s: s.walk("30분") and "시간: 30분" in (s.walks[0].description or ""),
+        lambda s: s.walk("30분") and "40분" not in (s.walks[0].description or ""),
     ),
     (
         "날짜 고치기",
