@@ -109,7 +109,7 @@ def test_text_is_never_traced(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_comparison_sentences_are_unique():
-    assert len({text for text, _, _ in CASES}) == len(CASES) == 20
+    assert len({text for text, _, _ in CASES}) == len(CASES) == 22
 
 
 def test_chat_saves_what_the_graph_found(member: Member):

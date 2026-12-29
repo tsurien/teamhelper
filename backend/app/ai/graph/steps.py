@@ -50,7 +50,8 @@ You read one chat message from a Korean pet owner and decide which specialists m
 branches - every specialist that is needed. Several can be needed for one message.
 - record: something the registered pet already did, a symptom, medicine taken, a weight, or eating
   something dangerous. Also when it is not clear whose animal it is.
-- schedule: something planned for the future or repeating (예약, 내일, 매달). A finished event is record.
+- schedule: something planned for the future or repeating (예약, 내일, 매달), or something the owner still
+  has to do or book, even without a date (맡겨야 하는데). A finished event is record.
 - question: asks whether a food is dangerous or about a named disease in general, or says that the pet
   ate or may have eaten something dangerous (then also record).
 - search: wants to find old photos or posts.

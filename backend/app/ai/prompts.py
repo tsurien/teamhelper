@@ -29,7 +29,9 @@ SCHEDULES = """
 schedules - things planned for the FUTURE or repeating.
 - schedule_type: vet, medication, vaccination, grooming, hygiene, walk, exercise, care, training, outing,
   other. title: at most 60 characters.
-- starts_on is null only when neither a date nor a repetition was said.
+- starts_on is null only when neither a date nor a repetition was said. Never fill in today.
+- Something the owner says they still have to do or book is a schedule even without a date
+  ("미용 맡겨야 하는데" -> grooming, starts_on null). The server then asks for the date.
 - rrule uses only FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY (weekly),
   BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and set ends_on to the last day.
 - Several times a day become several schedules, one per time.

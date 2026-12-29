@@ -94,6 +94,8 @@ CASES: list[tuple[str, str | None, Callable[[R], bool]]] = [
         lambda r: len(r.schedules) == 2 and all(item.ends_on for item in r.schedules),
     ),
     ("병원 예약해야 하는데", None, lambda r: _when(r) == [("vet", "None")]),
+    ("예방접종 맞혀야 되는데", None, lambda r: _when(r) == [("vaccination", "None")]),
+    ("오늘 병원 예약했는데 취소됐어", None, lambda r: _count(r) == 0),
     ("포도 먹어도 돼?", None, lambda r: _asks(r, "포도", False) and _count(r) == 1),
     (
         "산책하다가 포도를 주워 먹은 것 같아",
@@ -141,13 +143,17 @@ CASES: list[tuple[str, str | None, Callable[[R], bool]]] = [
 ]
 
 
-def _measure(extractor: RecordExtractor) -> tuple[list[str], list[float]]:
+def _measure(name: str, extractor: RecordExtractor) -> tuple[list[str], list[float]]:
     marks, times = [], []
     for text, question, is_right in CASES:
         context = CONTEXT.model_copy(update={"open_question": question})
         started = time.monotonic()
         try:
-            marks.append("O" if is_right(extractor.extract(text, context)) else "X")
+            result = extractor.extract(text, context)
+            marks.append("O" if is_right(result) else "X")
+            if marks[-1] == "X":  # 지어낸 문장이므로 답을 그대로 보여 준다.
+                found = result.model_dump_json(exclude_defaults=True)
+                print(f"[{name}] {text}\n    -> {found}")
         except (AiTimeoutError, AiUnavailableError):
             marks.append("실패")
         times.append(time.monotonic() - started)
@@ -163,7 +169,7 @@ def main() -> None:
         "single": FoodSafeRecords(OpenAiRecordExtractor(client)),
         "graph": GraphRecordExtractor(client),
     }
-    results = {name: _measure(extractor) for name, extractor in flows.items()}
+    results = {name: _measure(name, extractor) for name, extractor in flows.items()}
     print("single  graph   문장")
     for index, (text, _, _) in enumerate(CASES):
         print(f"{results['single'][0][index]:<7} {results['graph'][0][index]:<7} {text}")
