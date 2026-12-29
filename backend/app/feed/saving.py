@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.schemas import ExtractedActivity
-from app.chat import cards, tone
+from app.chat import cards, recall, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.models import Conversation, Message
 from app.chat.replies import add_reply
@@ -40,11 +40,17 @@ class GroupToSave:
 
 class _Saver:
     def __init__(
-        self, session: Session, created_by: uuid.UUID, batch: UploadBatch, proposal: Proposal
+        self,
+        session: Session,
+        created_by: uuid.UUID,
+        batch: UploadBatch,
+        proposal: Proposal,
+        conversation: Conversation | None = None,
     ) -> None:
         self._session = session
         self._created_by = created_by
         self._batch = batch
+        self._conversation = conversation
         # 확인하기 전에 대화를 지웠으면 메시지가 없다. 그래도 사진은 저장할 수 있다.
         self._message = session.get(Message, batch.message_id) if batch.message_id else None
         self.posted_at = self._message.created_at if self._message else batch.created_at
@@ -54,6 +60,7 @@ class _Saver:
         }
         self.spoken_text = self._message.content if self._message else ""
         self.activities: list[Activity] = []
+        self.linked: list[Activity] = []  # 사진보다 먼저 글로 남긴 활동
         self.posts: list[FeedPost] = []
 
     def date_source(self, day: date) -> str:
@@ -69,6 +76,8 @@ class _Saver:
         spoken: ExtractedActivity | None,
         fallback_text: str | None,
     ) -> Activity:
+        if earlier := self._mentioned_before(kind, day, spoken):
+            return earlier
         activity = Activity(
             user_id=self._batch.user_id,
             pet_id=self._batch.pet_id,
@@ -90,6 +99,31 @@ class _Saver:
         self._session.flush()
         self.activities.append(activity)
         return activity
+
+    def _mentioned_before(
+        self, kind: ActivityType, day: date, spoken: ExtractedActivity | None
+    ) -> Activity | None:
+        """글로 먼저 남긴 산책의 사진을 이어서 보냈으면 산책을 두 번 세지 않는다."""
+        if self._conversation is None:
+            return None
+        item = spoken or ExtractedActivity(activity_type=kind, title=_TITLES[kind])
+        same = recall.find_same(
+            self._session,
+            self._conversation,
+            self._batch.message_id,
+            item,
+            day,
+            self.spoken_text,
+            self.posted_at,
+        )
+        if same is None:
+            return None
+        if same.adds:
+            before = same.activity.description
+            same.activity.description = f"{before}\n{same.adds}" if before else same.adds
+        if same.activity not in self.linked:
+            self.linked.append(same.activity)
+        return same.activity
 
     def add_post(
         self, content: str | None, day: date, source: str, activity: Activity | None
@@ -121,7 +155,7 @@ def save_groups(
     conversation: Conversation | None,
 ) -> list[FeedPost]:
     """묶음을 잠근 채로 부른다. 부른 쪽의 트랜잭션에서 모두 함께 저장된다."""
-    saver = _Saver(session, created_by, batch, proposal)
+    saver = _Saver(session, created_by, batch, proposal, conversation)
     now = datetime.now(UTC)
     spoken = list(proposal.activities)
     by_key: dict[str, Activity] = {}
@@ -166,6 +200,8 @@ def save_groups(
         day = item.occurred_on or saver.posted_at.astimezone(KST).date()
         source = "user" if item.occurred_on else "posting_default"
         activity = saver.add_activity(item.activity_type, day, source, item, None)
+        if activity in saver.linked:  # 이미 글로 남긴 활동이라 게시물도 있다.
+            continue
         post = saver.add_post(item.description or item.title, day, source, activity)
         add_ai_tags(session, post, item.tags)
 
@@ -181,7 +217,8 @@ def save_groups(
 def _reply(
     session: Session, conversation: Conversation, saver: _Saver, now: datetime, text: str
 ) -> None:
-    replies = [cards.saved_activity(activity) for activity in saver.activities]
+    replies = [cards.photo_linked(activity) for activity in saver.linked]
+    replies += [cards.saved_activity(activity) for activity in saver.activities]
     replies += [
         cards.saved_post(post.id, post.activity_date, post.activity_date_source)
         for post in saver.posts

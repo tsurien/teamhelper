@@ -6,7 +6,7 @@
 
 import re
 
-from app.chat import cards
+from app.chat import cards, recall
 from app.chat.schemas import Card
 
 _MINUTES = r"(?:\d+\s*시간\s*반|\d+\s*시간(?:\s*\d+\s*분)?|한\s*시간(?:\s*반)?|\d+\s*분)"
@@ -131,6 +131,9 @@ def before_ai(text: str, pet_name: str) -> Card | None:
     return None
 
 
+MISSED = "맞아요, 아까 말씀해 주셨죠. 다시 여쭤봐서 죄송해요."
+
+
 def small_talk(text: str, pet_name: str) -> Card:
     """기록할 것이 없는 말. 한 문장으로 받고 할 수 있는 일을 알려 준다."""
     guide = "산책, 병원, 미용, 건강 메모, 몸무게, 일정을 글로 남길 수 있어요."
@@ -138,6 +141,11 @@ def small_talk(text: str, pet_name: str) -> Card:
         return cards.notice(
             "마음이 많이 아프시겠어요",
             "남겨 주신 기록은 그대로 있어요. 보고 싶을 때 언제든 찾아보세요.",
+        )
+    if recall.is_complaint(text):
+        return cards.notice(
+            "제가 놓쳤나 봐요. 죄송해요",
+            "어떤 내용이었는지 한 번만 더 알려 주시면 제대로 남겨 둘게요.",
         )
     if _HURT.search(text):
         return cards.notice(

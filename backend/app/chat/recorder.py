@@ -25,7 +25,7 @@ from app.ai.schemas import (
     RecordExtraction,
 )
 from app.auth.models import NotificationSettings, User
-from app.chat import cards, tone
+from app.chat import cards, recall, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.guidance import from_button, guide
 from app.chat.models import Conversation, Message, PhotoSearchState
@@ -81,6 +81,7 @@ class Recorded:
     intents: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
     pet_names: dict[str, NameStatus] = field(default_factory=dict)
+    opening: str | None = None  # 저장한 기록과 상관없이 먼저 할 말
     saved: list[str] = field(default_factory=list)  # 저장한 기록의 종류. 받아주는 말을 고른다.
 
 
@@ -174,6 +175,9 @@ class Recorder:
                 return self._result
 
         target = self._follow_up_target(follow_up)
+        if target and not self._batch and recall.is_complaint(self._message.content):
+            self._apologize(target)
+            return self._result
         asked_date = pending if pending and pending["type"] == "schedule" else None
         open_question = follow_up["question"] if follow_up and target else None
         if asked_date or visit:
@@ -424,6 +428,28 @@ class Recorder:
             )
         )
 
+    def _apologize(self, target: Activity | HealthNote) -> None:
+        """이미 말했다고 하면 사과하고, 그 말에 답이 들어 있을 때만 답 부분을 더한다."""
+        self._result.opening = tone.MISSED
+        self._result.intents.append("follow_up_answer")
+        is_note = isinstance(target, HealthNote)
+        known = target.content if is_note else f"{target.raw_text or ''}\n{target.description or ''}"
+        answer = recall.answer_in(self._message.content)
+        if answer is None or recall.already_knows(known, answer):
+            self._notice("앞에서 남겨 주신 기록은 그대로 있어요.")
+        elif is_note:
+            target.content = f"{target.content}\n{answer}"
+            self._session.flush()
+            self._result.cards.append(cards.saved_note(target, False, updated=True))
+        else:
+            self._add_detail(target, answer)
+
+    def _add_detail(self, activity: Activity, detail: str) -> None:
+        before = activity.description
+        activity.description = f"{before}\n{detail}" if before else detail
+        self._session.flush()
+        self._result.cards.append(cards.saved_activity(activity, updated=True))
+
     def _answer_follow_up(
         self, target: Activity | HealthNote, extraction: RecordExtraction
     ) -> None:
@@ -437,9 +463,7 @@ class Recorder:
             self._result.cards.append(cards.saved_note(target, False, updated=True))
             extraction.health_notes = []
             return
-        target.description = f"{target.description}\n{answer}" if target.description else answer
-        self._session.flush()
-        self._result.cards.append(cards.saved_activity(target, updated=True))
+        self._add_detail(target, answer)
         # "30분 산책했어"처럼 같은 활동을 다시 말해도 한 번 더 세지 않는다.
         extraction.activities = [
             item for item in extraction.activities if item.activity_type != target.activity_type
@@ -525,6 +549,7 @@ class Recorder:
             if items:
                 self._result.intents.append("activity")
             return []
+        items = self._drop_repeated(items)
         photo_posts: list[FeedPost] = []
         if self._is_late and items:
             # 사진과 함께 보낸 글이면 새 게시물을 만들지 않고 그 사진에 연결한다.
@@ -554,6 +579,36 @@ class Recorder:
         if saved:
             self._result.intents.append("activity")
         return saved
+
+    def _drop_repeated(self, items: list[ExtractedActivity]) -> list[ExtractedActivity]:
+        """이 대화에서 방금 남긴 활동을 다시 말한 것이면 새로 저장하지 않는다."""
+        new = []
+        for item in items:
+            text = (
+                self._message.content
+                if len(items) == 1
+                else f"{item.title} {item.description or ''}"
+            )
+            same = recall.find_same(
+                self._session,
+                self._conversation,
+                self._message.id,
+                item,
+                item.occurred_on or self._today,
+                text,
+                self._now,
+            )
+            if same is None:
+                new.append(item)
+                continue
+            if "activity" not in self._result.intents:
+                self._result.intents.append("activity")
+            if same.adds:
+                self._result.saved.append("updated")
+                self._add_detail(same.activity, same.adds)
+            else:
+                self._result.cards.append(cards.already_saved(same.activity))
+        return new
 
     def _save_notes(self, extraction: RecordExtraction) -> list[HealthNote]:
         saved: list[HealthNote] = []
@@ -608,6 +663,11 @@ class Recorder:
             ends_on = last_day(self._message.content, day)
         if ends_on and ends_on < day:
             self._notice("종료일이 시작일보다 빨라요.", "기간을 다시 알려 주세요.")
+            return
+        if recall.has_schedule(
+            self._session, self._pet.id, item.title, item.schedule_type, day, item.start_time, rule
+        ):
+            self._notice(f"{item.title} 일정은 이미 캘린더에 있어요.")
             return
         schedule = schedules.create_schedule(
             self._session,

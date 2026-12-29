@@ -647,7 +647,7 @@ def test_name_said_before_is_found_without_the_ai(new_member: Callable[..., Memb
         assert _cards(member.say(talk, "보리랑 공원에 놀러왔어"))[0]["kind"] == "saved"
     finally:
         del app.dependency_overrides[get_ai_services]
-    assert _saved_counts(db, member)[0] == 2
+    assert _saved_counts(db, member)[0] == 1  # 방금 말한 산책의 장소를 더한 것이다.
 
 
 def test_hospital_booking_is_not_medicine():

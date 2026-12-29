@@ -77,6 +77,26 @@ def saved_activity(activity: Activity, *, updated: bool = False) -> Card:
     return _card("saved", title, target=_activity_ref(activity), details=details)
 
 
+def photo_linked(activity: Activity) -> Card:
+    name = _ACTIVITY_NAMES[activity.activity_type]
+    return _card(
+        "saved",
+        f"아까 남긴 {name} 기록에 사진을 더했어요",
+        target=_activity_ref(activity),
+        details=[_day("활동일", activity.occurred_on, False)],
+    )
+
+
+def already_saved(activity: Activity) -> Card:
+    name = {"walk": "산책", "vet": "병원", "grooming": "미용"}[activity.activity_type]
+    verb = "산책했어" if activity.activity_type == "walk" else f"{name} 다녀왔어"
+    return _card(
+        "notice",
+        f"{name} 이야기는 아까 남겨 뒀어요",
+        body=f"한 번 더 다녀오셨다면 “또 {verb}”라고 알려 주세요.",
+    )
+
+
 def saved_post(post_id: uuid.UUID, day: date, date_source: str) -> Card:
     return _card(
         "saved",

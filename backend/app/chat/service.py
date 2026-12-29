@@ -212,7 +212,7 @@ def _reply(
     # 경고와 질문의 답은 정해진 문구만 보여 준다.
     is_guidance = any(card.kind in ("warning", "answer") for card in recorded.cards)
     pet_name = session.get_one(Pet, conversation.pet_id).name
-    opening = (
+    opening = recorded.opening or (
         None
         if is_guidance
         else tone.opening(

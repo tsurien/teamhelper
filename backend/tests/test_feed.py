@@ -661,3 +661,21 @@ def test_message_shows_photos_in_the_order_they_were_sent(member: Member):
     sent = [photo["id"] for photo in _read(member, upload_id)["photos"]]
     message = member.get(f"/conversations/{talk}/messages").json()["items"][1]
     assert message["photo_ids"] == sent
+
+
+def test_photo_joins_the_walk_told_just_before(
+    member: Member, work: Callable[..., int], db: Session
+):
+    """글로 먼저 남긴 산책의 사진을 이어 보내도 산책은 한 번이다."""
+    talk = member.talk()
+    member.say(talk, "공원에서 40분 산책했어")
+    upload = _upload(member, [PARK]).json()["id"]
+    body = {"content": "산책했어", "input_source": "text", "photo_upload_id": upload}
+    assert member.post(f"/conversations/{talk}/messages", body).status_code == 200
+    work()
+    db.rollback()
+    kinds = db.scalars(select(Activity.activity_type).where(Activity.pet_id == member.pet_id))
+    assert list(kinds) == ["walk"]
+    reply = member.get(f"/conversations/{talk}/messages").json()["items"][0]
+    assert reply["cards"][0]["title"] == "아까 남긴 산책 기록에 사진을 더했어요"
+    assert len(reply["cards"]) == 1
