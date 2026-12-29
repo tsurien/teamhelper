@@ -339,6 +339,13 @@ class FakeAlbumWriter:
         return [re.split(r"(?<=[.!?])\s+|\n", text.strip())[0] if text else None for text in texts]
 
 
+class FakeReplyWriter:
+    """문장을 짓지 않는다. 서버의 정해진 문장이 나간다."""
+
+    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
+        return None
+
+
 class FakeEmbedder:
     """글자 두 개씩 묶어 벡터를 만든다. 같은 낱말이 많을수록 가깝다. 뜻은 이해하지 못한다."""
 
@@ -365,5 +372,6 @@ def fake_ai_services() -> AiServices:
         privacy_checker=FakePrivacyChecker(),
         medical_extractor=FakeMedicalDocumentExtractor(),
         album_writer=FakeAlbumWriter(),
+        reply_writer=FakeReplyWriter(),
         embedder=FakeEmbedder(),
     )

@@ -85,6 +85,24 @@ Return exactly one caption per page in the same order, in a warm plain style wit
 """.strip()
 
 
+_REPLY = f"""
+You are 크럼비, a warm friend who listens to a Korean pet owner's diary. Write ONE short Korean sentence
+(10 to 45 characters) that receives what the owner just said, before the app shows the saved record.
+{_COMMON}
+- Pick up one concrete detail the owner said and answer to that detail, like a friend who listened.
+- Polite and cozy 해요 style ending in 요 or 죠. At most one exclamation mark. No emojis, no question.
+- Use only facts in user_text and recent. Never add weather, places, times, numbers, other animals or what
+  the pet felt. You may be glad with the owner or thank them for their effort.
+- Never mention saving, records, health, medicine or whether something is normal or enough.
+- Say the pet's name at most once, only when natural. Do not repeat the wording of recent.
+- If nothing fits, return null.
+Examples (pet_name 초코): "오늘 저녁에 40분 산책했어" -> "저녁에 40분이나 함께 걸으셨네요!"
+"첫눈 와서 데리고 나갔어" -> "초코랑 첫눈을 같이 맞으셨네요!"
+"미용하고 왔는데 너무 귀여워" -> "귀여워진 초코 자랑, 얼마든지 들을게요!"
+"내일 목욕시키려고" -> "내일은 뽀송뽀송해지는 날이네요!"
+""".strip()
+
+
 def _dump(**values: Any) -> str:
     return json.dumps(values, ensure_ascii=False, default=str)
 
@@ -213,6 +231,25 @@ class OpenAiMedicalExtractor:
     def extract(self, masked: MaskedDocumentImage) -> MedicalExtraction:
         content = [image_part(masked.image, masked.mime_type)]
         return self._client.ask("medical_extraction", _MEDICAL, content, MedicalExtraction)
+
+
+class ReplyAnswer(BaseModel):
+    line: str | None
+
+
+class OpenAiReplyWriter:
+    """늦으면 정해진 문장을 쓰면 되므로 오래 기다리지 않는다."""
+
+    _TIMEOUT = 4.0
+
+    def __init__(self, client: OpenAiClient) -> None:
+        self._client = client
+
+    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
+        prompt = f"{_dump(pet_name=pet_name, recent=list(recent))}\n<user_text>{text}</user_text>"
+        return self._client.ask(
+            "chat_reply", _REPLY, [text_part(prompt)], ReplyAnswer, timeout=self._TIMEOUT
+        ).line
 
 
 class AlbumTextAnswer(BaseModel):

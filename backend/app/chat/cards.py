@@ -92,7 +92,7 @@ def already_saved(activity: Activity) -> Card:
     verb = "산책했어" if activity.activity_type == "walk" else f"{name} 다녀왔어"
     return _card(
         "notice",
-        f"{name} 이야기는 아까 남겨 뒀어요",
+        f"네, 아까 들려주신 {name}이죠! 잘 남겨 뒀어요",
         body=f"한 번 더 다녀오셨다면 “또 {verb}”라고 알려 주세요.",
     )
 

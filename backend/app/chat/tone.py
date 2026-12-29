@@ -1,5 +1,7 @@
 """답변 첫머리의 받아주는 말과 인사. 정해진 문장에 저장된 값만 넣고 AI를 부르지 않는다.
 
+일상 이야기는 먼저 warmth.py가 AI로 받아주고, 쓰지 못할 때 여기의 문장이 나간다.
+
 - 보호자가 말하지 않은 사실, 기분, 건강 판단은 넣지 않는다. "괜찮을 거예요"라고 하지 않는다 (NFR-020).
 - 증상이나 다친 일이 섞여 있으면 밝은 말을 하지 않는다.
 """
@@ -36,7 +38,18 @@ _HELP = (
     "많이 힘드셨겠어요. 혼자 견디지 않으셔도 돼요. "
     "자살예방 상담전화 109에서 24시간 이야기를 들어 줘요."
 )
-_CONCERN = "신경 쓰이셨겠어요. 상태가 심하거나 걱정되면 기다리지 말고 동물병원에 연락해 주세요."
+_VET = "상태가 심하거나 걱정되면 기다리지 말고 동물병원에 연락해 주세요."
+_SYMPTOMS = {
+    "기침": "기침을 해서",
+    "구토": "토해서",
+    "토했": "토해서",
+    "토하": "토해서",
+    "설사": "설사를 해서",
+    "절뚝": "절뚝거려서",
+    "다쳤": "다쳐서",
+    "다쳐": "다쳐서",
+}
+_PHOTO = "산책 사진이 있으면 함께 올려 주세요."
 
 
 def _is_crisis(text: str) -> bool:
@@ -76,6 +89,18 @@ def is_farewell(text: str) -> bool:
     return bool(_FAREWELL.search(text))
 
 
+def _concern(text: str) -> str:
+    """증상을 하나만 말했으면 그 말로 받아준다."""
+    found = {why for word, why in _SYMPTOMS.items() if word in text}
+    why = f"{found.pop()} " if len(found) == 1 else ""
+    return f"{why}많이 신경 쓰이셨겠어요. {_VET}"
+
+
+def with_suggestion(line: str, kinds: list[str], has_question: bool) -> str:
+    """질문과 제안은 합쳐서 하나만 한다."""
+    return f"{line} {_PHOTO}" if kinds[0] == "walk" and not has_question else line
+
+
 def opening(kinds: list[str], text: str, pet_name: str, *, has_question: bool) -> str | None:
     """저장한 기록의 종류로 받아주는 말을 고른다. 저장한 것이 없으면 None."""
     if not kinds:
@@ -87,28 +112,39 @@ def opening(kinds: list[str], text: str, pet_name: str, *, has_question: bool) -
     if is_recovered(text):
         return "괜찮아졌다니 다행이에요. 다시 그러면 바로 알려 주세요."
     if "symptom" in kinds or _HURT.search(text):
-        return _CONCERN
+        return _concern(text)
     first = kinds[0]
     if first == "walk":
         # 산책이 여러 번이면 어느 산책의 시간인지 알 수 없어 넣지 않는다.
         found = _WALKED.findall(text) if kinds.count("walk") == 1 else []
         line = (
-            f"{pet_name} 산책, {' '.join(found[0].split())} 다녀왔군요!"
+            f"{pet_name}{_with(pet_name)} {_spent(found[0])} 산책하고 오셨군요!"
             if len(found) == 1
-            else f"{pet_name} 산책 다녀왔군요!"
+            else f"{pet_name}{_with(pet_name)} 산책하고 오셨군요!"
         )
-        # 질문과 제안은 합쳐서 하나만 한다.
-        return line if has_question else f"{line} 산책 사진이 있으면 함께 올려 주세요."
+        return with_suggestion(line, kinds, has_question)
     return {
-        "vet": "병원 다녀오느라 고생 많으셨어요.",
-        "grooming": f"{pet_name} 미용하고 왔군요!",
-        "medication": "약 챙겨 주시느라 애쓰셨어요.",
-        "weight": "꼼꼼히 챙겨 주셨네요. 몸무게 변화는 건강관리에서 볼 수 있어요.",
-        "schedule": "잊지 않게 캘린더에 적어 둘게요.",
-        "photo": "사진 고마워요! 찬찬히 볼게요.",
+        "vet": f"병원 다녀오시느라 고생 많으셨어요. {pet_name}도 애썼어요.",
+        "grooming": f"{pet_name} 새단장하고 왔군요!",
+        "medication": "잊지 않고 약 챙겨 주셨네요. 애쓰셨어요.",
+        "weight": f"{pet_name} 몸무게까지 꼼꼼히 챙겨 주셨네요!",
+        "schedule": "제가 잊지 않게 챙겨 둘게요!",
+        "photo": f"{pet_name} 사진 고마워요! 찬찬히 볼게요.",
         "saved_photo": f"{pet_name}의 순간을 잘 담아 뒀어요.",
-        "updated": "자세히 알려 주셔서 고마워요.",
+        "updated": "그랬군요! 들려주셔서 고마워요.",
     }.get(first, f"{pet_name} 이야기 들려주셔서 고마워요.")
+
+
+def _with(name: str) -> str:
+    return cards.josa(name, "이랑", "랑")[len(name) :]
+
+
+def _spent(length: str) -> str:
+    """30분이 넘으면 "40분이나"처럼 알아준다. 짧아도 짧다고 하지 않는다."""
+    length = " ".join(length.split())
+    minutes = re.fullmatch(r"(\d+)\s*분", length)
+    is_long = not minutes or int(minutes[1]) >= 30
+    return f"{cards.josa(length, '이나', '나')}" if is_long else length
 
 
 def before_ai(text: str, pet_name: str) -> Card | None:
@@ -149,14 +185,17 @@ def small_talk(text: str, pet_name: str) -> Card:
         )
     if _HURT.search(text):
         return cards.notice(
-            "신경 쓰이셨겠어요",
+            "많이 신경 쓰이셨겠어요",
             "언제 어떤 모습이었는지 알려 주시면 건강 메모에 남겨 드릴게요. "
             "상태가 심하거나 걱정되면 기다리지 말고 동물병원에 연락해 주세요.",
         )
     if _TIRED.search(text):
-        return cards.notice("그런 마음이 드셨군요. 들려주셔서 고마워요", guide)
+        return cards.notice(
+            "오늘 마음이 그러셨군요. 저한테 들려주셔서 고마워요",
+            f"{pet_name} 이야기도 편하게 들려주세요.",
+        )
     if _HAPPY.search(text):
         return cards.notice(
-            "듣는 저도 반가운 이야기예요!", f"{pet_name}의 오늘을 한 줄 남겨 보시겠어요?"
+            "듣는 저까지 기분 좋아지는 이야기예요!", f"{pet_name}의 오늘을 한 줄 남겨 보시겠어요?"
         )
     return cards.notice(f"{pet_name} 이야기를 들려주시면 기록해 드릴게요", guide)

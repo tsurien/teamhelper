@@ -87,7 +87,7 @@ def _compare(activity: Activity, item: ExtractedActivity, text: str) -> Same | N
     ]
     if any(old and new and old != new for old, new in pairs):
         return None
-    old_places, new_places = _places(known), _places(text)
+    old_places, new_places = places(known), places(text)
     is_known = all(any(new in old or old in new for old in old_places) for new in new_places)
     if old_places and new_places and not is_known:
         return None
@@ -109,7 +109,7 @@ def _to_minutes(match: re.Match[str]) -> int:
     return hours * 60 + int(match[3] or 0) + (30 if match[4] else 0) + int(match[5] or 0)
 
 
-def _places(text: str) -> set[str]:
+def places(text: str) -> set[str]:
     return {match[1] or match[2] for match in _PLACE.finditer(text)} - {"앞", "위", "집", "현관"}
 
 

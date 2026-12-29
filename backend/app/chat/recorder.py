@@ -436,7 +436,7 @@ class Recorder:
         known = target.content if is_note else f"{target.raw_text or ''}\n{target.description or ''}"
         answer = recall.answer_in(self._message.content)
         if answer is None or recall.already_knows(known, answer):
-            self._notice("앞에서 남겨 주신 기록은 그대로 있어요.")
+            self._notice("남겨 주신 기록은 잘 가지고 있어요.")
         elif is_note:
             target.content = f"{target.content}\n{answer}"
             self._session.flush()
@@ -667,7 +667,7 @@ class Recorder:
         if recall.has_schedule(
             self._session, self._pet.id, item.title, item.schedule_type, day, item.start_time, rule
         ):
-            self._notice(f"{item.title} 일정은 이미 캘린더에 있어요.")
+            self._notice(f"{item.title} 일정은 이미 챙겨 뒀어요. 캘린더에 있어요.")
             return
         schedule = schedules.create_schedule(
             self._session,

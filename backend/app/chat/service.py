@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai.interfaces import AiServices
 from app.auth.models import User
-from app.chat import schemas, tone
+from app.chat import schemas, tone, warmth
 from app.chat.models import Conversation, Message, MessageAttachment
 from app.chat.recorder import Recorded, Recorder
 from app.chat.replies import add_reply
@@ -25,6 +25,7 @@ from app.schedules.models import Schedule, ScheduleOccurrence
 
 MESSAGES_PER_MINUTE = 20
 _TITLE_LENGTH = 60
+_RECENT = 3
 
 _CARD_TARGETS = {
     "activity": Activity,
@@ -198,7 +199,22 @@ def send_message(
         batch=batch,
     ).record(ai)
 
-    return _reply(session, conversation, user_message, recorded, now)
+    return _reply(session, conversation, user_message, recorded, now, ai)
+
+
+def _recent_words(session: Session, conversation: Conversation, now: datetime) -> list[str]:
+    """이 대화에서 바로 앞에 한 말. 이야기를 이어서 받아줄 때만 쓴다."""
+    rows = session.scalars(
+        select(Message.content)
+        .where(
+            Message.conversation_id == conversation.id,
+            Message.role == "user",
+            Message.created_at < now,
+        )
+        .order_by(Message.created_at.desc())
+        .limit(_RECENT)
+    ).all()
+    return [text[:200] for text in reversed(rows)]
 
 
 def _reply(
@@ -207,21 +223,20 @@ def _reply(
     user_message: Message,
     recorded: Recorded,
     now: datetime,
+    ai: AiServices,
 ) -> schemas.ChatReply:
     user_message.intents = recorded.intents
     # 경고와 질문의 답은 정해진 문구만 보여 준다.
     is_guidance = any(card.kind in ("warning", "answer") for card in recorded.cards)
     pet_name = session.get_one(Pet, conversation.pet_id).name
-    opening = recorded.opening or (
-        None
-        if is_guidance
-        else tone.opening(
-            recorded.saved,
-            user_message.content,
-            pet_name,
-            has_question=any(card.kind in ("question", "follow_up") for card in recorded.cards),
-        )
-    )
+    opening = recorded.opening
+    if opening is None and not is_guidance:
+        text = user_message.content
+        has_question = any(card.kind in ("question", "follow_up") for card in recorded.cards)
+        recent = _recent_words(session, conversation, now) if recorded.saved else []
+        line = warmth.write(ai.reply_writer, recorded.saved, text, recent, pet_name)
+        opening = tone.with_suggestion(line, recorded.saved, has_question) if line else None
+        opening = opening or tone.opening(recorded.saved, text, pet_name, has_question=has_question)
     assistant_message = add_reply(
         session,
         conversation,
@@ -268,4 +283,4 @@ def press_action(
         message=message,
         now=now,
     ).answer_with_button(action_id.partition(".")[0], ai)
-    return _reply(session, conversation, message, recorded, now)
+    return _reply(session, conversation, message, recorded, now, ai)

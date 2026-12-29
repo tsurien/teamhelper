@@ -77,6 +77,12 @@ class AlbumWriter(Protocol):
         ...
 
 
+class ReplyWriter(Protocol):
+    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
+        """보호자의 일상 이야기를 받아주는 한 문장. 쓸 말이 없으면 None. 부른 쪽이 한 번 더 검사한다."""
+        ...
+
+
 class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """글마다 EMBEDDING_DIMENSIONS 길이의 벡터를 같은 순서로 준다.
@@ -96,4 +102,5 @@ class AiServices:
     privacy_checker: PrivacyChecker
     medical_extractor: MedicalDocumentExtractor
     album_writer: AlbumWriter
+    reply_writer: ReplyWriter
     embedder: Embedder

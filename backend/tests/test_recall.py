@@ -58,7 +58,7 @@ def test_the_same_walk_is_not_saved_or_asked_twice(member: Member, db: Session):
         reply = member.say(talk, "산책했고 내일 오후 3시에 병원 예약했어")
     finally:
         app.dependency_overrides.pop(get_ai_services)
-    assert "산책 이야기는 아까 남겨 뒀어요" in _titles(reply)
+    assert "네, 아까 들려주신 산책이죠! 잘 남겨 뒀어요" in _titles(reply)
     assert any("일정을 저장했어요" in title for title in _titles(reply))
     assert "follow_up" not in [card["kind"] for card in reply["assistant_message"]["cards"]]
     assert len(_walks(db, member)) == 1
@@ -126,7 +126,7 @@ def test_the_same_schedule_is_not_saved_twice(member: Member, db: Session):
     talk = member.talk()
     member.say(talk, "내일 오후 3시에 병원 예약")
     reply = member.say(talk, "내일 오후 3시에 병원 예약")
-    assert "이미 캘린더에 있어요" in _titles(reply)[0]
+    assert "이미 챙겨 뒀어요" in _titles(reply)[0]
     member.say(talk, "내일 오후 5시에 병원 예약")
     rows = db.scalars(select(Schedule).where(Schedule.pet_id == uuid.UUID(member.pet_id))).all()
     assert len(rows) == 2

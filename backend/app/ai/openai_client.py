@@ -86,7 +86,9 @@ class OpenAiClient:
         answer: type[T],
         *,
         effort: str = "low",
+        timeout: float | None = None,
     ) -> T:
+        """timeout은 늦으면 없는 셈 치는 일에만 짧게 준다."""
         body = {
             "model": self._model,
             "instructions": instructions,
@@ -104,7 +106,7 @@ class OpenAiClient:
         }
         started, status, data = time.monotonic(), "failed", {}
         try:
-            data = self._sdk.responses.create(**body).model_dump(mode="json", warnings=False)
+            data = self._sdk.responses.create(**body, **({"timeout": timeout} if timeout else {})).model_dump(mode="json", warnings=False)
             result = answer.model_validate_json(_output_text(data))
             status = "success"
             return result
