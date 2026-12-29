@@ -223,6 +223,13 @@ class AlbumPageFacts(BaseModel):
     comments: list[str] = Field(default_factory=list)  # 사진 설명
 
 
+class ReportRecord(BaseModel):
+    """day가 다르면 다른 날의 일이다. 한 주면 요일, 한 달이면 날짜."""
+
+    day: str
+    text: str
+
+
 class ReportFacts(BaseModel):
     """리포트 한마디에 쓸 수 있는 사실. 여기에 없는 일은 쓰지 않는다."""
 
@@ -232,7 +239,8 @@ class ReportFacts(BaseModel):
     walk_minutes: int | None
     place: str | None
     groomings: int
-    records: list[str]
+    records: list[ReportRecord]
+    previous: str | None = None  # 지난번 한마디. 표현이 겹치지 않게 하는 데만 쓴다.
 
 
 # --- 진료 문서 ---

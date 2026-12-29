@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai import guard
 from app.ai.errors import AiError
-from app.ai.schemas import ReportFacts
+from app.ai.schemas import ReportFacts, ReportRecord
 from app.chat import dialogue, greeting, tone, warmth
 from app.core.clock import today_kst
 from app.core.ids import uuid7
@@ -43,6 +43,10 @@ _RECORDS = 10
 _RECORD_LENGTH = 80
 _LINE_LENGTH = (10, 140)
 # 서버가 세지 않은 비교와 평가
+_WEEKDAYS = "월화수목금토일"
+_DAYS = re.compile(rf"[{_WEEKDAYS}]요일")
+_TIMES = {word: str(n) for n, word in enumerate("두 세 네 다섯 여섯 일곱 여덟 아홉 열".split(), 2)}
+_SPELLED = re.compile(rf"(?<![가-힣])({'|'.join(_TIMES)})\s*번")
 _COMPARES = re.compile(r"보다|늘었|늘어|줄었|줄어|평소|부족|충분|규칙적|꾸준")
 
 
@@ -199,8 +203,8 @@ def fixed_line(report: Report) -> str:
 
 def _facts(session: Session, pet: Pet, report: Report) -> ReportFacts:
     """AI에게 줄 자료. 병원 다녀온 글과 아픈 이야기는 뺀다."""
-    contents = session.scalars(
-        select(FeedPost.content)
+    contents = session.execute(
+        select(FeedPost.content, FeedPost.activity_date)
         .outerjoin(Activity, Activity.id == FeedPost.activity_id)
         .where(
             FeedPost.pet_id == pet.id,
@@ -211,8 +215,10 @@ def _facts(session: Session, pet: Pet, report: Report) -> ReportFacts:
         .order_by(FeedPost.activity_date, FeedPost.id)
     ).all()
     told = [
-        " ".join(content.split())[:_RECORD_LENGTH]
-        for content in contents
+        ReportRecord(
+            day=_day_name(report.period, day), text=" ".join(content.split())[:_RECORD_LENGTH]
+        )
+        for content, day in contents
         if content.strip()
         and "병원" not in content
         and not tone.sounds_hurt(content)
@@ -226,15 +232,45 @@ def _facts(session: Session, pet: Pet, report: Report) -> ReportFacts:
         place=report.place,
         groomings=report.counts.grooming,
         records=_spread(told, _RECORDS),
+        previous=_previous_line(session, pet, report),
+    )
+
+
+def _day_name(period: Period, day: date) -> str:
+    return f"{_WEEKDAYS[day.weekday()]}요일" if period == "week" else day.isoformat()
+
+
+def _previous_line(session: Session, pet: Pet, report: Report) -> str | None:
+    return session.scalar(
+        select(StatsReport.line)
+        .where(
+            StatsReport.pet_id == pet.id,
+            StatsReport.period == report.period,
+            StatsReport.start_date < report.start_date,
+            StatsReport.line != "",
+        )
+        .order_by(StatsReport.start_date.desc())
+        .limit(1)
     )
 
 
 def _key(facts: ReportFacts) -> str:
-    return hashlib.sha256(facts.model_dump_json().encode()).hexdigest()
+    return hashlib.sha256(facts.model_dump_json(exclude={"previous"}).encode()).hexdigest()
 
 
 def is_safe_line(line: str, facts: ReportFacts) -> bool:
-    known = json.dumps(facts.model_dump(mode="json"), ensure_ascii=False)
+    """기록에 있는 숫자·장소·요일만 말하고, 지난번 문장을 그대로 되풀이하지 않는다."""
+    texts = [record.text for record in facts.records]
+    numbers = facts.model_dump(mode="json", exclude={"records", "previous"})
+    known = json.dumps([numbers, texts], ensure_ascii=False)
+    days = {record.day for record in facts.records}
+    if line == facts.previous or not set(_DAYS.findall(line)) <= days | set(_DAYS.findall(known)):
+        return False
+    counts = {str(facts.walks), str(facts.groomings), *re.findall(r"(\d+)\s*번", " ".join(texts))}
+    if any(
+        _TIMES[word] not in counts and f"{word} 번" not in known for word in _SPELLED.findall(line)
+    ):
+        return False
     if not _LINE_LENGTH[0] <= len(line) <= _LINE_LENGTH[1] or "?" in line:
         return False
     return not _COMPARES.search(line) and warmth.is_grounded(line, known)

@@ -9,10 +9,14 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from PIL import Image
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
 from app.activities.models import Activity
 from app.ai.errors import AiTimeoutError
 from app.ai.fakes import fake_ai_services
-from app.ai.schemas import ReportFacts
+from app.ai.schemas import ReportFacts, ReportRecord
 from app.core.clock import KST, today_kst
 from app.core.jobs import JobContext
 from app.core.storage import LocalStorage
@@ -21,12 +25,9 @@ from app.health.models import WeightMeasurement
 from app.notifications import reminders
 from app.pets.models import Pet
 from app.stats import report
+from app.stats.models import StatsReport
 from app.stats.service import period_bounds
 from app.worker import run_pending
-from PIL import Image
-from sqlalchemy import Engine, select
-from sqlalchemy.orm import Session
-
 from tests.conftest import Member
 
 THIS_WEEK = period_bounds("week", today_kst())[0]
@@ -121,7 +122,7 @@ def test_line_is_written_once(last_week: Member, work: Callable[..., _Writer]):
     line = "한강공원을 함께 걷던 초코가 떠오르는 한 주였어요. 다정한 시간이었어요."
     writer = work(line)
     [facts] = writer.calls
-    assert not any("병원" in record for record in facts.records)
+    assert not any("병원" in record.text for record in facts.records)
     found = _report(last_week)
     assert (found["line"], found["is_writing"]) == (line, False)
     assert work(line).calls == []
@@ -208,6 +209,39 @@ def test_notice_is_not_sent_for_empty_or_farewell(
     work()
     assert _inbox(empty) == [] and _inbox(last_week) == []
     assert _report(last_week) is None
+
+
+def test_days_and_spelled_counts_are_checked():
+    facts = ReportFacts(
+        period="week",
+        pet_name="초코",
+        walks=3,
+        walk_minutes=None,
+        place=None,
+        groomings=0,
+        records=[ReportRecord(day="목요일", text="낙엽 냄새를 맡았어")],
+        previous="초코와 함께 걸은 한 주였어요.",
+    )
+    safe = lambda line: report.is_safe_line(line, facts)  # noqa: E731
+    assert safe("목요일엔 낙엽 앞에서 한참 머물렀어요.")
+    assert safe("초코와 세 번 나란히 걸었어요.")
+    assert not safe("금요일엔 낙엽 앞에서 한참 머물렀어요.")
+    assert not safe("초코와 다섯 번 나란히 걸었어요.")
+    assert not safe("초코와 함께 걸은 한 주였어요.")
+
+
+def test_last_line_is_given_to_avoid_repeating(
+    last_week: Member, db: Session, work: Callable[..., _Writer]
+):
+    before = LAST_WEEK - timedelta(days=7)
+    pet_id = uuid.UUID(last_week.pet_id)
+    db.add(StatsReport(pet_id=pet_id, period="week", start_date=before, line="지난 문장이에요."))
+    db.commit()
+    work()
+    _report(last_week)
+    [facts] = work().calls
+    assert facts.previous == "지난 문장이에요."
+    assert {record.day for record in facts.records} == {"화요일"}
 
 
 def test_due_periods():
