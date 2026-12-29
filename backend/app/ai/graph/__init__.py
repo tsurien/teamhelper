@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 from pydantic import BaseModel
 
+from app.ai import guard
 from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.ai.food_safety import check_food
 from app.ai.graph import steps
@@ -65,9 +66,8 @@ class GraphRecordExtractor:
         return state["result"]
 
     def _ask(self, state: State, purpose: str, instructions: str, answer: type[T]) -> T:
-        prompt = (
-            f"context: {state['context'].model_dump_json()}\n<user_text>{state['text']}</user_text>"
-        )
+        context = guard.data_block(**state["context"].model_dump(mode="json"))
+        prompt = f"context: {context}\n{guard.user_block(state['text'])}"
         return self._client.ask(purpose, instructions, [text_part(prompt)], answer)
 
     def _classify(self, state: State) -> dict[str, Any]:

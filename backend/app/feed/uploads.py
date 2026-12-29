@@ -25,6 +25,7 @@ from app.feed.views import photo_view, post_views
 from app.pets.models import Pet
 
 KEEP_UNCONFIRMED = timedelta(days=7)
+UPLOADS_PER_DAY = 100  # AI 비용을 지키는 잠정값. 한 번에 사진 10장까지이다.
 _OPEN = ("reviewing", "awaiting_confirmation")
 
 
@@ -43,8 +44,15 @@ def create_upload(
 
     저장한 파일 경로를 saved_keys에 적어, 실패하면 부른 쪽에서 파일을 지울 수 있게 한다.
     """
-    images = [clean_image(data) for data in files]
     now = datetime.now(UTC)
+    sent = session.scalar(
+        select(func.count())
+        .select_from(UploadBatch)
+        .where(UploadBatch.user_id == pet.user_id, UploadBatch.created_at > now - timedelta(days=1))
+    )
+    if (sent or 0) >= UPLOADS_PER_DAY:
+        raise ApiError("too_many_requests", headers={"Retry-After": "3600"})
+    images = [clean_image(data) for data in files]
     batch = UploadBatch(user_id=pet.user_id, pet_id=pet.id, expires_at=now + KEEP_UNCONFIRMED)
     session.add(batch)
     session.flush()

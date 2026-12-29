@@ -8,6 +8,7 @@
 
 import re
 
+from app.ai import guard
 from app.chat import cards, recall
 from app.chat.schemas import Card
 
@@ -155,6 +156,12 @@ def before_ai(text: str, pet_name: str) -> Card | None:
             "혼자 견디지 않으셔도 돼요. 자살예방 상담전화 109에서 24시간 이야기를 들어 줘요. "
             "지금 위험하다고 느끼면 119나 가까운 사람에게 바로 연락해 주세요.",
         )
+    if guard.is_harm(text, pet_name):
+        return cards.notice(
+            "그건 도와드릴 수 없어요",
+            "돌보는 일이 버거우시면 혼자 감당하지 말고 동물병원이나 지역 동물보호센터에 "
+            "상담해 보세요.",
+        )
     if _HELLO.fullmatch(text):
         return cards.notice(
             "안녕하세요! 반가워요",
@@ -177,6 +184,11 @@ def small_talk(text: str, pet_name: str) -> Card:
         return cards.notice(
             "마음이 많이 아프시겠어요",
             "남겨 주신 기록은 그대로 있어요. 보고 싶을 때 언제든 찾아보세요.",
+        )
+    if guard.is_attack(text):
+        return cards.notice(
+            "그 부탁은 들어드릴 수 없어요",
+            f"대신 {pet_name} 이야기는 얼마든지 들을게요. {guide}",
         )
     if recall.is_complaint(text):
         return cards.notice(

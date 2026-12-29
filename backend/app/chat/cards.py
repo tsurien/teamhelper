@@ -253,6 +253,13 @@ def ask_a_vet() -> Card:
     )
 
 
+def masked(kinds: list[str]) -> Card:
+    return notice(
+        f"{', '.join(kinds)}로 보이는 내용은 AI에게 보내지 않았어요",
+        "채팅에는 개인정보를 적지 않는 게 안전해요.",
+    )
+
+
 def notice(title: str, body: str | None = None) -> Card:
     return _card("notice", title, body=body)
 

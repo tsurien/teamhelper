@@ -4,15 +4,14 @@
 """
 
 import io
-import json
 import uuid
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
 
 from PIL import Image
 from pydantic import BaseModel
 
+from app.ai import guard
 from app.ai.errors import AiUnavailableError
 from app.ai.openai_client import OpenAiClient, image_part, text_part
 from app.ai.prompts import COMMON as _COMMON
@@ -103,10 +102,6 @@ Examples (pet_name 초코): "오늘 저녁에 40분 산책했어" -> "저녁에 
 """.strip()
 
 
-def _dump(**values: Any) -> str:
-    return json.dumps(values, ensure_ascii=False, default=str)
-
-
 def _small(photo: PhotoInput) -> bytes:
     with Image.open(io.BytesIO(photo.image)) as image:
         image.thumbnail((_REVIEW_SIDE, _REVIEW_SIDE))
@@ -120,7 +115,8 @@ class OpenAiRecordExtractor:
         self._client = client
 
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
-        prompt = f"context: {context.model_dump_json()}\n<user_text>{text}</user_text>"
+        data = guard.data_block(**context.model_dump(mode="json"))
+        prompt = f"context: {data}\n{guard.user_block(text)}"
         return self._client.ask(
             "record_extraction", _EXTRACT, [text_part(prompt)], RecordExtraction
         )
@@ -131,7 +127,7 @@ class OpenAiSearchParser:
         self._client = client
 
     def parse(self, query: str, today: date) -> SearchConditions:
-        prompt = f"today: {today.isoformat()}\n<user_text>{query}</user_text>"
+        prompt = f"today: {today.isoformat()}\n{guard.user_block(query)}"
         return self._client.ask("feed_search", _SEARCH, [text_part(prompt)], SearchConditions)
 
 
@@ -192,7 +188,7 @@ class OpenAiPhotoGrouper:
             {"number": number, **summary.model_dump(exclude={"photo_id"})}
             for number, summary in enumerate(summaries, start=1)
         ]
-        prompt = f"{_dump(photos=listed)}\n<user_text>{text or ''}</user_text>"
+        prompt = f"{guard.data_block(photos=listed)}\n{guard.user_block(text or '')}"
         answer = self._client.ask("photo_grouping", _GROUP, [text_part(prompt)], PhotoGroupAnswer)
         numbers = [number for group in answer.groups for number in group.photo_numbers]
         if sorted(numbers) != list(range(1, len(summaries) + 1)):
@@ -205,7 +201,7 @@ class OpenAiPhotoGrouper:
                     photo_ids=[ids[number - 1] for number in sorted(group.photo_numbers)],
                     label=group.label[:60],
                     # 보호자가 쓰지 않은 문장이면 넣지 않는다.
-                    content=_owned_text(group.content, text) if several else text,
+                    content=_owned_text(group.content, text and guard.mask(guard.clean(text))) if several else text,
                     activity_type=group.activity_type,
                     activity_key=group.activity_key,
                     uncertain=group.uncertain or several,
@@ -246,7 +242,8 @@ class OpenAiReplyWriter:
         self._client = client
 
     def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
-        prompt = f"{_dump(pet_name=pet_name, recent=list(recent))}\n<user_text>{text}</user_text>"
+        data = guard.data_block(pet_name=pet_name, recent=list(recent))
+        prompt = f"{data}\n{guard.user_block(text)}"
         return self._client.ask(
             "chat_reply", _REPLY, [text_part(prompt)], ReplyAnswer, timeout=self._TIMEOUT
         ).line
@@ -264,7 +261,8 @@ class OpenAiAlbumWriter:
         self, pages: Sequence[AlbumPageFacts], pet_name: str, topic: str | None
     ) -> list[str | None]:
         facts = [page.model_dump(mode="json") for page in pages]
-        prompt = f"<user_text>{_dump(pet_name=pet_name, topic=topic, pages=facts)}</user_text>"
+        data = guard.data_block(pet_name=pet_name, topic=topic, pages=facts)
+        prompt = f"<user_text>{data}</user_text>"
         answer = self._client.ask("album_text", _ALBUM, [text_part(prompt)], AlbumTextAnswer)
         if len(answer.captions) != len(pages):
             raise AiUnavailableError("page count does not match")

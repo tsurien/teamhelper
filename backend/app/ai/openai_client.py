@@ -14,6 +14,7 @@ from openai import APIStatusError, APITimeoutError, OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
+from app.ai import guard
 from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.core.db import get_engine
 from app.core.models import AiUsageLog
@@ -89,6 +90,11 @@ class OpenAiClient:
         timeout: float | None = None,
     ) -> T:
         """timeout은 늦으면 없는 셈 치는 일에만 짧게 준다."""
+        # 부르는 쪽이 빠뜨려도 개인정보가 나가지 않게 여기서 한 번 더 가린다.
+        content = [
+            {**part, "text": guard.mask(part["text"])} if part["type"] == "input_text" else part
+            for part in content
+        ]
         body = {
             "model": self._model,
             "instructions": instructions,
@@ -106,8 +112,14 @@ class OpenAiClient:
         }
         started, status, data = time.monotonic(), "failed", {}
         try:
-            data = self._sdk.responses.create(**body, **({"timeout": timeout} if timeout else {})).model_dump(mode="json", warnings=False)
-            result = answer.model_validate_json(_output_text(data))
+            options = {"timeout": timeout} if timeout else {}
+            response = self._sdk.responses.create(**body, **options)
+            data = response.model_dump(mode="json", warnings=False)
+            output = _output_text(data)
+            sent = " ".join(part.get("text", "") for part in content)
+            if guard.leaks(instructions, output, sent):
+                raise ValueError("instructions in output")
+            result = answer.model_validate_json(output)
             status = "success"
             return result
         except APITimeoutError:

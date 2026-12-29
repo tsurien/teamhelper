@@ -8,6 +8,7 @@
 import re
 from collections.abc import Sequence
 
+from app.ai import guard
 from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.ai.interfaces import ReplyWriter
 from app.chat import recall, tone
@@ -29,6 +30,8 @@ def write(
 ) -> str | None:
     """받아주는 한 문장. AI를 쓰면 안 되는 이야기이거나 검사에 걸리면 None."""
     if not kinds or not set(kinds) <= _BRIGHT or tone.sounds_hurt(text):
+        return None
+    if any(guard.is_attack(said) for said in (text, *recent)):
         return None
     if any(tone.sounds_hurt(said) for said in recent):  # 아픈 이야기 바로 뒤에는 들뜨지 않는다.
         return None

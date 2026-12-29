@@ -7,9 +7,9 @@ import re
 import uuid
 from datetime import date, time
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, Field
+from pydantic import BaseModel, BeforeValidator, Field, model_validator
 
 from app.core.schemas import SearchConditions
 
@@ -47,6 +47,10 @@ ScheduleType = Literal[
 
 
 # --- 기록 추출 ---
+
+
+_MAX_ITEMS = 10
+_MAX_SUBJECT = 30
 
 
 class RecordContext(BaseModel):
@@ -122,6 +126,16 @@ class RecordExtraction(BaseModel):
     answers_open_question: bool = False
     # open_question이 날짜를 묻고 있을 때 답한 날짜
     answer_date: date | None = None
+
+    @model_validator(mode="after")
+    def _keep_reasonable(self) -> Self:
+        """한마디에서 기록이 수십 개 나오면 속았거나 잘못 읽은 것이다. 앞의 것만 남긴다."""
+        for name in ("activities", "health_notes", "more_eaten", "schedules", "others_pets"):
+            if len(items := getattr(self, name)) > _MAX_ITEMS:
+                object.__setattr__(self, name, items[:_MAX_ITEMS])
+        if self.question and len(self.question.subject) > _MAX_SUBJECT:
+            object.__setattr__(self, "question", None)
+        return self
 
 
 # --- 사진 검수와 그룹 나누기 ---

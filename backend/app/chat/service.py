@@ -8,9 +8,10 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
+from app.ai import guard
 from app.ai.interfaces import AiServices
 from app.auth.models import User
-from app.chat import schemas, tone, warmth
+from app.chat import cards, schemas, tone, warmth
 from app.chat.models import Conversation, Message, MessageAttachment
 from app.chat.recorder import Recorded, Recorder
 from app.chat.replies import add_reply
@@ -24,6 +25,7 @@ from app.pets.models import Pet
 from app.schedules.models import Schedule, ScheduleOccurrence
 
 MESSAGES_PER_MINUTE = 20
+MESSAGES_PER_DAY = 300  # AI 비용을 지키는 잠정값
 _TITLE_LENGTH = 60
 _RECENT = 3
 
@@ -143,19 +145,26 @@ def _mark_deleted_targets(session: Session, cards: Iterable[schemas.Card]) -> No
 # --- 보내기 ---
 
 
-def _check_rate(session: Session, user: User, now: datetime) -> None:
-    sent = session.scalar(
+def _count_since(session: Session, user: User, since: datetime) -> int:
+    count = session.scalar(
         select(func.count())
         .select_from(Message)
         .join(Conversation, Conversation.id == Message.conversation_id)
         .where(
             Conversation.user_id == user.id,
             Message.role == "user",
-            Message.created_at > now - timedelta(minutes=1),
+            Message.created_at > since,
         )
     )
-    if (sent or 0) >= MESSAGES_PER_MINUTE:
+    return count or 0
+
+
+def _check_rate(session: Session, user: User, now: datetime) -> None:
+    sent = _count_since(session, user, now - timedelta(minutes=1))
+    if sent >= MESSAGES_PER_MINUTE:
         raise ApiError("too_many_requests", headers={"Retry-After": "60"})
+    if _count_since(session, user, now - timedelta(days=1)) >= MESSAGES_PER_DAY:
+        raise ApiError("too_many_requests", headers={"Retry-After": "3600"})
 
 
 def send_message(
@@ -198,6 +207,8 @@ def send_message(
         now=now,
         batch=batch,
     ).record(ai)
+    if kinds := guard.private_kinds(content):
+        recorded.cards.append(cards.masked(kinds))
 
     return _reply(session, conversation, user_message, recorded, now, ai)
 

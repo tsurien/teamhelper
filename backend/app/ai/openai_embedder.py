@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 import httpx
 
+from app.ai import guard
 from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.ai.interfaces import EMBEDDING_DIMENSIONS
 
@@ -24,7 +25,7 @@ class OpenAiEmbedder:
             response = httpx.post(
                 _URL,
                 headers=self._headers,
-                json={"model": self._model, "input": list(texts)},
+                json={"model": self._model, "input": [guard.mask(guard.clean(text)) for text in texts]},
                 timeout=self._timeout,
             )
             response.raise_for_status()

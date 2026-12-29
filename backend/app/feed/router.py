@@ -11,6 +11,7 @@ from app.core.clock import today_kst
 from app.core.db import SessionDep
 from app.core.errors import ApiError, error_responses
 from app.core.idempotency import IdempotencyKeyHeader, hash_request, run_once
+from app.core.limits import RateLimit
 from app.core.schemas import CursorDep, CursorQuery, DateRangeDep, Page, PastDate
 from app.core.security import CurrentUser, OwnedPet
 from app.core.storage import StorageDep
@@ -33,6 +34,7 @@ from app.feed.schemas import (
 from app.feed.search import search_posts
 from app.feed.views import post_views
 
+SEARCH_LIMIT = RateLimit((60.0, 20), (86400.0, 200))  # 말로 찾을 때만 센다(잠정값).
 router = APIRouter(prefix="/api/v1/pets/{pet_id}", tags=["feed"])
 
 
@@ -44,6 +46,7 @@ router = APIRouter(prefix="/api/v1/pets/{pet_id}", tags=["feed"])
     responses={
         202: example(PHOTO_UPLOAD),
         **error_responses(
+            "too_many_requests",
             "file_too_large",
             "unsupported_file_type",
             access="OWNER",
@@ -296,11 +299,15 @@ def unlink_activity(pet: OwnedPet, post_id: uuid.UUID, session: SessionDep) -> N
     "/feed-searches",
     response_model=FeedSearchResult,
     summary="피드 자연어 검색 (API-040)",
-    responses=error_responses("ai_unavailable", "ai_timeout", access="OWNER", writes=True),
+    responses=error_responses(
+        "too_many_requests", "ai_unavailable", "ai_timeout", access="OWNER", writes=True
+    ),
 )
 def search_feed(
     pet: OwnedPet, body: FeedSearch, session: SessionDep, ai: AiDep
 ) -> FeedSearchResult:
+    if body.conditions is None:
+        SEARCH_LIMIT.check(pet.user_id)
     conditions = body.conditions or ai.search_parser.parse(body.query or "", today_kst())
     if conditions.is_empty and body.query:  # 해석하지 못한 말은 낱말 그대로 찾는다.
         conditions.keywords = [body.query[:50]]
