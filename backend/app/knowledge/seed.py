@@ -139,6 +139,66 @@ _SOURCES = {
         f"{_MERCK}/cat-owners/hormonal-disorders-of-cats/disorders-of-the-pancreas-in-cats",
         date(2024, 9, 1),
     ),
+    "merck-ckd-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/kidney-and-urinary-tract-disorders-of-dogs/chronic-kidney-disease-in-dogs",
+        date(2026, 10, 1),
+    ),
+    "merck-female-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/reproductive-disorders-of-dogs/reproductive-disorders-of-female-dogs",
+        date(2024, 9, 1),
+    ),
+    "cornell-arthritis": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/osteoarthritis",
+        date(2025, 12, 9),
+    ),
+    "cornell-atopy": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/atopic-dermatitis-atopy",
+        date(2025, 10, 21),
+    ),
+    "cornell-ear": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-topics/how-clean-your-dogs-ears",
+        date(2025, 10, 21),
+    ),
+    "cornell-ckd-cat": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/4058",
+        date(2025, 1, 1),
+    ),
+    "cornell-hyperthyroid": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/4032",
+        date(2026, 4, 30),
+    ),
+    "cornell-flutd": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/3936",
+        date(2016, 10, 1),
+    ),
+    "cornell-hcm": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/4038",
+        date(2025, 5, 1),
+    ),
+    "cornell-dental-cat": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/node/3924",
+        date(2017, 6, 1),
+    ),
+    "cornell-fpv": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/feline-health-topics/feline-panleukopenia-virus",
+        date(2026, 9, 8),
+    ),
+    "cornell-uri": _SourcePage(
+        "코넬대 수의과대학",
+        "https://www.vet.cornell.edu/departments-centers-and-institutes/cornell-feline-health-center/health-information/respiratory-infections",
+        date(2018, 6, 1),
+    ),
     "merck-bronchitis": _SourcePage(
         "MSD 수의학 매뉴얼",
         f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheobronchitis-bronchitis-in-dogs",

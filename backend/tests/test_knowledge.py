@@ -1,8 +1,11 @@
 """챗봇의 음식·질병 안내와 섭취 경고 (RAG) 테스트."""
 
+import json
+import uuid
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, func, select
@@ -13,11 +16,16 @@ from app.ai.errors import AiUnavailableError
 from app.ai.fakes import FakeEmbedder, fake_ai_services
 from app.ai.food_safety import FoodSafeRecords
 from app.ai.provider import get_ai_services
-from app.ai.schemas import RecordContext, RecordExtraction
+from app.ai.schemas import KnowledgeQuery, RecordContext, RecordExtraction
+from app.chat.models import Message
 from app.health.models import HealthNote
+from app.knowledge import seed as seed_module
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.search import search
 from app.knowledge.seed import seed
+from app.knowledge.topics import SECTIONS
 from app.main import app
+from app.pets.models import Pet
 from tests.conftest import Member
 
 _embedder = FakeEmbedder()
@@ -35,14 +43,15 @@ def _add(
     db: Session,
     subject: str,
     *,
+    category: str = "food",
     species: str = "dog",
     reviewed: bool = True,
     aliases: Sequence[str] = (),
     vector_text: str | None = None,
 ) -> KnowledgeDocument:
     document = KnowledgeDocument(
-        doc_key=f"food-{subject}-{species}-{reviewed}",
-        category="food",
+        doc_key=f"{category}-{subject}-{species}-{reviewed}",
+        category=category,
         species=species,
         subject=subject,
         aliases=list(aliases),
@@ -264,3 +273,43 @@ def test_buttons_answer_without_ai_and_save_nothing(member: Member, db: Session)
     finally:
         del app.dependency_overrides[get_ai_services]
     assert _count(db, HealthNote, member) == _count(db, Activity, member) == 0
+
+
+@pytest.mark.parametrize("species", ["dog", "cat"])
+def test_every_section_is_short_and_reachable(member: Member, db: Session, species: str):
+    db.get_one(Pet, uuid.UUID(member.pet_id)).species = species
+    seed(db, _embedder, "fake")
+    db.commit()
+    rows = json.loads(Path(seed_module.__file__).with_name("seed_data.json").read_text("utf-8"))
+    talk = member.talk()
+    for row in (row for row in rows if "sections" in row and row["species"] in (species, "both")):
+        for section in SECTIONS[row["category"]]:
+            text = row["sections"][section.key]
+            assert 0 < len(text) <= 300, (row["doc_key"], section.key)
+            reply = member.say(talk, section.ask.format(s=row["subject"]))
+            assert [card["body"] for card in _cards(reply)] == [text]
+            db.execute(delete(Message))  # 1분에 보낼 수 있는 수를 넘지 않게 비운다.
+            db.commit()
+
+
+def test_similar_disease_names_do_not_borrow_another_card(member: Member, db: Session):
+    db.get_one(Pet, uuid.UUID(member.pet_id)).species = "cat"
+    seed(db, _embedder, "fake")
+    db.commit()
+    talk = member.talk()
+    for text in ("급성 신부전 증상이 뭐야?", "갑상선 기능 저하증이 뭐야?"):
+        reply = member.say(talk, text)
+        assert "확인된 자료가 없어요" in _cards(reply)[0]["title"], text
+        assert reply["assistant_message"]["sources"] == []
+
+
+def test_disease_needs_its_own_name_even_when_vectors_are_close(db: Session):
+    _add(db, "갑상선 기능 항진증", category="disease", species="cat")
+    db.commit()
+
+    def find(subject: str) -> int:
+        query = KnowledgeQuery(category="disease", species="cat", subject=subject)
+        return len(search(db, _embedder, query, max_distance=2.0))
+
+    assert find("갑상선기능 항진증") == 1  # 띄어쓰기만 다르면 같은 이름이다.
+    assert find("갑상선 기능 저하증") == 0

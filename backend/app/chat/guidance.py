@@ -5,6 +5,7 @@
 - 진단·처방·용량은 말하지 않는다. 검색이 실패해도 다른 기록 저장은 막지 않는다.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
@@ -19,6 +20,7 @@ from app.knowledge import search, topics
 from app.pets.models import Pet
 
 _EXCERPT = 300
+_QUALIFIERS = "급성|류마티스|면역매개성|감염성|세균성|확장성|고관절"
 
 
 @dataclass
@@ -30,6 +32,7 @@ class Guidance:
 def guide(
     session: Session, embedder: Embedder, *, pet: Pet, question: KnowledgeQuestion, text: str
 ) -> Guidance:
+    question = _keep_qualifier(question, text)
     section = topics.pick_section(question.category, text)
     hits, failed = _search(session, embedder, pet, question, section)
     sources = [_source(hit) for hit in hits]
@@ -44,6 +47,16 @@ def guide(
         card = cards.topic_answer(question.category, question.subject, top)
         return Guidance([card], [_source(top)])
     return Guidance([cards.answer(question.subject, _excerpt(top.content), top)], sources)
+
+
+def _keep_qualifier(question: KnowledgeQuestion, text: str) -> KnowledgeQuestion:
+    """AI가 '급성 신부전'을 '신부전'으로 줄여도 만성 자료로 답하지 않게, 앞말을 되살린다."""
+    if question.category != "disease":
+        return question
+    found = re.search(rf"({_QUALIFIERS})\s*{re.escape(question.subject)}", text)
+    if found is None:
+        return question
+    return question.model_copy(update={"subject": f"{found[1]} {question.subject}"})
 
 
 def from_button(session: Session, pet: Pet, text: str) -> KnowledgeQuestion | None:

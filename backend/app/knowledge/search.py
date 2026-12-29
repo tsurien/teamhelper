@@ -2,10 +2,12 @@
 
 검수(reviewed)된 자료 중 같은 분류, 같은 종(또는 both)만 찾는다.
 대상 이름이나 다른 이름이 질문과 같으면 먼저 쓰고, 아니면 벡터 거리가 가까운 것만 쓴다.
+질병은 이름이 같을 때만 쓴다. 이름이 비슷해도 다른 병일 수 있다 (갑상선 기능 저하증과 항진증).
+이름은 띄어쓰기를 빼고 비교한다.
 이름이 등록된 대상인데 그 종의 검수된 자료가 없으면, 비슷한 다른 대상의 자료로 대신 답하지 않는다.
 """
 
-from sqlalchemy import ColumnElement, exists, or_, select
+from sqlalchemy import ColumnElement, Text, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.ai.interfaces import Embedder
@@ -30,10 +32,7 @@ def search(
     """
     text = f"{query.subject} {query.context}" if query.context else query.subject
     vector = embedder.embed([text])[0]
-    named = or_(
-        KnowledgeDocument.subject == query.subject,
-        KnowledgeDocument.aliases.contains([query.subject]),
-    )
+    named = _named(query.subject)
     distance = KnowledgeChunk.embedding.cosine_distance(vector).label("distance")
     rows = session.execute(
         select(KnowledgeDocument, KnowledgeChunk.content, distance, named.label("named"))
@@ -52,7 +51,9 @@ def search(
     hits: list[KnowledgeHit] = []
     seen = set()
     for document, content, gap, is_named in rows:
-        if document.id in seen or (not is_named and gap > max_distance):
+        if document.id in seen or (
+            not is_named and (query.category == "disease" or gap > max_distance)
+        ):
             continue
         seen.add(document.id)
         parts = _sections(session, document)
@@ -77,6 +78,14 @@ def search(
     return hits
 
 
+def _named(subject: str) -> ColumnElement[bool]:
+    """대상 이름이나 다른 이름이 같은지 띄어쓰기를 빼고 본다."""
+    name = "".join(subject.split())
+    names = func.array_to_string(KnowledgeDocument.aliases, "|", type_=Text)
+    joined = "|" + func.replace(KnowledgeDocument.subject + "|" + names, " ", "", type_=Text) + "|"
+    return joined.contains(f"|{name}|", autoescape=True)
+
+
 def _sections(session: Session, document: KnowledgeDocument) -> list[str]:
     return list(
         session.scalars(
@@ -89,9 +98,7 @@ def _sections(session: Session, document: KnowledgeDocument) -> list[str]:
 
 def has_subject(session: Session, category: str, species: str, subject: str) -> bool:
     """검수된 자료에 그 이름이 있는지 본다."""
-    named = or_(
-        KnowledgeDocument.subject == subject, KnowledgeDocument.aliases.contains([subject])
-    )
+    named = _named(subject)
     return bool(
         session.scalar(
             select(
