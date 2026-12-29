@@ -5,13 +5,14 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from app.activities.models import Activity
-from app.ai.schemas import KnowledgeHit
+from app.ai.schemas import KnowledgeCategory, KnowledgeHit
 from app.chat.pet_names import NameStatus
 from app.chat.schemas import Card, CardAction, CardDetail, CardKind
 from app.core.clock import KST
 from app.core.schemas import Ref, SearchConditions
 from app.health.models import HealthNote
 from app.health.service import SavedWeight
+from app.knowledge import topics
 from app.schedules.models import Schedule
 
 _ACTIVITY_NAMES = {"walk": "산책", "vet": "병원 방문", "grooming": "미용", "other": "활동"}
@@ -246,6 +247,22 @@ def _evidence(hit: KnowledgeHit) -> list[CardDetail]:
 
 def answer(subject: str, excerpt: str, top: KnowledgeHit) -> Card:
     return _card("answer", f"{subject} 관련 자료를 찾았어요", body=excerpt, details=_evidence(top))
+
+
+def topic_answer(category: KnowledgeCategory, subject: str, hit: KnowledgeHit) -> Card:
+    """물어본 칸만 보여 주고 나머지 칸은 버튼으로 잇는다. ask: 버튼은 화면이 그 말을 보낸다."""
+    sections = topics.SECTIONS[category]
+    return _card(
+        "answer",
+        sections[hit.section].title.format(s=subject),
+        body=hit.content,
+        details=_evidence(hit),
+        actions=[
+            CardAction(id=f"ask:{section.ask.format(s=subject)}", label=section.label)
+            for index, section in enumerate(sections[: hit.section_count])
+            if index != hit.section
+        ],
+    )
 
 
 def no_evidence(subject: str) -> Card:

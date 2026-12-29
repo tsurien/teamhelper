@@ -191,10 +191,10 @@ def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
     assert seed(db, _embedder, "fake") == count
     db.commit()
     assert db.scalar(select(func.count()).select_from(KnowledgeDocument)) == count
-    assert db.scalar(select(func.count()).select_from(KnowledgeChunk)) == count
+    assert db.scalar(select(func.count()).select_from(KnowledgeChunk)) > count
     talk = member.talk()
     for question, words in {
-        "포도 먹어도 돼?": "포도와 건포도는 강아지에게 위험한 음식이에요",
+        "포도 먹어도 돼?": "포도는 강아지에게 주면 안 돼요",
         "사과 먹어도 돼?": "사과는 강아지가 먹어도 되는 과일이에요",
         "강아지가 감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
         "배는 조금 줘도 돼?": "배는 강아지에게 과육만",
@@ -221,3 +221,46 @@ def test_seed_names_are_unique_per_species(db: Session):
     ]
     assert len(names) == len(set(names))
     db.rollback()
+
+
+def test_sections_answer_only_what_was_asked(member: Member, db: Session):
+    seed(db, _embedder, "fake")
+    db.commit()
+    talk = member.talk()
+    for question, words in {
+        "당뇨병이 뭐야?": "당뇨는 인슐린이 부족하거나",
+        "당뇨 증상이 뭐야?": "물을 많이 마시고",
+        "슬개골 탈구 언제 병원에 가?": "다리를 드는 일이",
+        "포도 왜 위험해?": "신장이 갑자기",
+    }.items():
+        reply = member.say(talk, question)
+        [card] = _cards(reply)
+        assert card["kind"] == "answer" and card["body"].startswith(words)
+        assert len(reply["assistant_message"]["sources"]) == 1
+        assert all(action["id"].startswith("ask:") for action in card["actions"])
+        assert question not in [action["id"].removeprefix("ask:") for action in card["actions"]]
+
+
+def test_buttons_answer_without_ai_and_save_nothing(member: Member, db: Session):
+    class NoAi:
+        def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+            raise AssertionError("AI를 부르면 안 된다")
+
+    seed(db, _embedder, "fake")
+    db.commit()
+    app.dependency_overrides[get_ai_services] = lambda: replace(
+        fake_ai_services(), record_extractor=NoAi()
+    )
+    try:
+        talk = member.talk()
+        for start in ("당뇨 어떤 병이야?", "슬개골 탈구 어떤 병이야?", "포도 먹어도 돼?"):
+            [card] = _cards(member.say(talk, start))
+            bodies = {card["body"]}
+            for action in card["actions"]:
+                [card] = _cards(member.say(talk, action["id"].removeprefix("ask:")))
+                assert card["kind"] == "answer"
+                bodies.add(card["body"])
+            assert len(bodies) == len(card["actions"]) + 1
+    finally:
+        del app.dependency_overrides[get_ai_services]
+    assert _count(db, HealthNote, member) == _count(db, Activity, member) == 0

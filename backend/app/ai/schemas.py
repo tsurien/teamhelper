@@ -230,3 +230,6 @@ class KnowledgeHit(BaseModel):
     source_url: str
     source_updated_on: date
     score: float
+    # 질문별로 나눈 자료에 있는 칸의 수와, content가 몇 번째 칸인지
+    section_count: int = 1
+    section: int = 0

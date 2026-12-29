@@ -27,7 +27,7 @@ from app.ai.schemas import (
 from app.auth.models import NotificationSettings, User
 from app.chat import cards
 from app.chat.follow_up import ask_follow_up
-from app.chat.guidance import guide
+from app.chat.guidance import from_button, guide
 from app.chat.models import Conversation, Message, PhotoSearchState
 from app.chat.pet_names import (
     NameStatus,
@@ -132,6 +132,12 @@ class Recorder:
 
         if not self._batch and _ALBUM_REQUEST.search(self._message.content):
             self._result.cards.append(cards.album_link())
+            return self._result
+
+        if not self._batch and (
+            question := from_button(self._session, self._pet, self._message.content)
+        ):
+            self._save(RecordExtraction(question=question), ai, can_ask=False)
             return self._result
 
         if self._batch:
@@ -375,7 +381,13 @@ class Recorder:
                 if food != extraction.question.subject:
                     questions.append(KnowledgeQuestion(category="food", subject=food, ate=True))
             for question in questions:
-                guidance = guide(self._session, ai.embedder, pet=self._pet, question=question)
+                guidance = guide(
+                    self._session,
+                    ai.embedder,
+                    pet=self._pet,
+                    question=question,
+                    text=self._message.content,
+                )
                 self._result.cards += guidance.cards
                 self._result.sources += [
                     source for source in guidance.sources if source not in self._result.sources

@@ -78,7 +78,8 @@ Whose record: the owner has one registered pet, called pet_name.
   or a general word for the registered pet (우리 애기, 댕댕이, 강아지, a part of pet_name).
 - "트러플은 산책했고 초코는 4.5kg이야" -> the walk has other_name null, the weight has other_name 초코.
   If two weights are said, use the registered pet's.
-question - a question about whether a food is dangerous, or what a disease is. category food or disease,
+question - a question about whether a food is dangerous, or about a named disease in general (what it
+  is, its signs, home care, when to see a vet). category food or disease,
   subject is the plain noun (포도, 기관지염). ate is true if the pet ate it or probably ate it; then also
   add a health_note of type other. Eating a food that is normally safe for pets (사료, 간식, 사과, 당근)
   is not a question. A question alone creates no records.

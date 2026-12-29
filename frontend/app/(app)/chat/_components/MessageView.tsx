@@ -17,6 +17,8 @@ type Props = {
   isLast: boolean;
   busy: boolean;
   onAction: (actionId: string) => void;
+  /** 이어 묻기 버튼. 버튼에 담긴 말을 그대로 보낸다 */
+  onAsk: (text: string) => void;
   /** 사진 저장이 끝나 새 답변이 생겼을 때 */
   onRefresh: () => void;
 };
@@ -46,7 +48,7 @@ export function UserMessage({ time, voice, photos, children }: { time?: string; 
   );
 }
 
-export function MessageView({ message, isLast, busy, onAction, onRefresh }: Props) {
+export function MessageView({ message, isLast, busy, onAction, onAsk, onRefresh }: Props) {
   const pet = usePet();
   if (message.role === "user")
     return (
@@ -60,7 +62,7 @@ export function MessageView({ message, isLast, busy, onAction, onRefresh }: Prop
     );
 
   if (message.cards.length === 0) return <AiMessage>{message.content}</AiMessage>;
-  return message.cards.map((card, i) => <CardView key={i} card={card} sources={message.sources} canPress={isLast && !busy} onAction={onAction} onRefresh={onRefresh} />);
+  return message.cards.map((card, i) => <CardView key={i} card={card} sources={message.sources} canPress={isLast && !busy} onAction={onAction} onAsk={onAsk} onRefresh={onRefresh} />);
 }
 
 function CardView({
@@ -68,12 +70,14 @@ function CardView({
   sources,
   canPress,
   onAction,
+  onAsk,
   onRefresh,
 }: {
   card: Card;
   sources: Source[];
   canPress: boolean;
   onAction: (actionId: string) => void;
+  onAsk: (text: string) => void;
   onRefresh: () => void;
 }) {
   if (card.kind === "saved") return <SavedCard card={card} />;
@@ -110,7 +114,7 @@ function CardView({
                 {action.label}
               </Link>
             ) : (
-              <button key={action.id} className="btn btn-outline btn-sm" type="button" disabled={!canPress} onClick={() => onAction(action.id)}>
+              <button key={action.id} className="btn btn-outline btn-sm" type="button" disabled={!canPress} onClick={() => (action.id.startsWith("ask:") ? onAsk(action.id.slice(4)) : onAction(action.id))}>
                 {action.label}
               </button>
             ),

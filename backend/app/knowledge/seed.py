@@ -8,7 +8,7 @@
 import json
 from datetime import date
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -20,12 +20,15 @@ from app.ai.provider import get_ai_services
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.topics import SECTIONS
 
 _DATA = Path(__file__).with_name("seed_data.json")
 _LICENSE = "원문을 옮기지 않고 사실만 요약함"
 # 수의사가 확인한 자료가 아니다. 서비스를 공개하기 전에 전문가 검수가 필요하다.
 _REVIEWER = "시연용 원문 대조 (수의사 검수 전)"
 _REVIEWED_ON = date(2026, 12, 22)
+# 질문별로 나눈 자료는 문장마다 근거를 docs/operations/질문별_자료_근거표.md에 적는다.
+_SECTIONS_REVIEWED_ON = date(2026, 12, 29)
 _CORNELL = (
     "https://www.vet.cornell.edu/departments-centers-and-institutes/riney-canine-health-center"
 )
@@ -116,6 +119,26 @@ _SOURCES = {
         "https://www.aspca.org/pet-care/aspca-poison-control/people-foods-avoid-feeding-your-pets",
         date(2026, 12, 22),
     ),
+    "cornell-grape": _SourcePage(
+        "코넬대 수의과대학",
+        f"{_CORNELL}/canine-health-information/grape-and-raisin-toxicity",
+        date(2026, 10, 26),
+    ),
+    "merck-food-hazards": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/special-pet-topics/poisoning/food-hazards",
+        date(2026, 5, 1),
+    ),
+    "merck-diabetes-dog": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/dog-owners/hormonal-disorders-of-dogs/disorders-of-the-pancreas-in-dogs",
+        date(2026, 5, 1),
+    ),
+    "merck-diabetes-cat": _SourcePage(
+        "MSD 수의학 매뉴얼",
+        f"{_MERCK}/cat-owners/hormonal-disorders-of-cats/disorders-of-the-pancreas-in-cats",
+        date(2024, 9, 1),
+    ),
     "merck-bronchitis": _SourcePage(
         "MSD 수의학 매뉴얼",
         f"{_MERCK}/dog-owners/lung-and-airway-disorders-of-dogs/tracheobronchitis-bronchitis-in-dogs",
@@ -144,13 +167,23 @@ _SOURCES = {
 }
 
 
+def _parts(row: dict[str, Any]) -> list[str]:
+    """나눈 자료는 topics.py의 칸 순서대로, 아니면 본문 하나를 준다."""
+    if "sections" not in row:
+        return [row["content"]]
+    return [row["sections"][section.key] for section in SECTIONS[row["category"]]]
+
+
 def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
-    """자료를 넣거나 고치고 개수를 준다. 자료 하나가 조각 하나이다."""
+    """자료를 넣거나 고치고 개수를 준다. 질문별로 나눈 자료는 칸마다 조각 하나이다."""
     rows = json.loads(_DATA.read_text(encoding="utf-8"))
-    vectors = embedder.embed([f"{row['subject']} {row['content']}" for row in rows])
-    for row, vector in zip(rows, vectors, strict=True):
+    vectors = iter(
+        embedder.embed([f"{row['subject']} {part}" for row in rows for part in _parts(row)])
+    )
+    for row in rows:
         source = _SOURCES[row["source"]]
         status = row.get("status", "reviewed")
+        reviewed_on = _SECTIONS_REVIEWED_ON if "sections" in row else _REVIEWED_ON
         values = {
             "category": row["category"],
             "species": row["species"],
@@ -163,7 +196,7 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
             "source_updated_on": source.updated_on,
             "review_status": status,
             "reviewed_by": _REVIEWER if status == "reviewed" else None,
-            "reviewed_on": _REVIEWED_ON if status == "reviewed" else None,
+            "reviewed_on": reviewed_on if status == "reviewed" else None,
         }
         document = session.scalar(
             select(KnowledgeDocument).where(KnowledgeDocument.doc_key == row["doc_key"])
@@ -175,15 +208,16 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
             setattr(document, name, value)
         session.flush()
         session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id))
-        session.add(
-            KnowledgeChunk(
-                document_id=document.id,
-                chunk_index=0,
-                content=row["content"],
-                embedding=vector,
-                embedding_model=embedding_model,
+        for index, part in enumerate(_parts(row)):
+            session.add(
+                KnowledgeChunk(
+                    document_id=document.id,
+                    chunk_index=index,
+                    content=part,
+                    embedding=next(vectors),
+                    embedding_model=embedding_model,
+                )
             )
-        )
     return len(rows)
 
 

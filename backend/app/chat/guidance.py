@@ -15,7 +15,7 @@ from app.ai.schemas import KnowledgeHit, KnowledgeQuery, KnowledgeQuestion
 from app.chat import cards
 from app.chat.schemas import Card, Source
 from app.core.config import get_settings
-from app.knowledge import search
+from app.knowledge import search, topics
 from app.pets.models import Pet
 
 _EXCERPT = 300
@@ -28,9 +28,10 @@ class Guidance:
 
 
 def guide(
-    session: Session, embedder: Embedder, *, pet: Pet, question: KnowledgeQuestion
+    session: Session, embedder: Embedder, *, pet: Pet, question: KnowledgeQuestion, text: str
 ) -> Guidance:
-    hits, failed = _search(session, embedder, pet, question)
+    section = topics.pick_section(question.category, text)
+    hits, failed = _search(session, embedder, pet, question, section)
     sources = [_source(hit) for hit in hits]
     top = hits[0] if hits else None
     if question.ate:
@@ -39,18 +40,33 @@ def guide(
         return Guidance([cards.notice("지금은 정보를 찾을 수 없어요. 잠시 뒤 다시 물어봐 주세요.")])
     if top is None:
         return Guidance([cards.no_evidence(question.subject)])
+    if top.section_count > 1:  # 질문별로 나눈 자료는 그 자료 하나로만 답한다.
+        card = cards.topic_answer(question.category, question.subject, top)
+        return Guidance([card], [_source(top)])
     return Guidance([cards.answer(question.subject, _excerpt(top.content), top)], sources)
 
 
+def from_button(session: Session, pet: Pet, text: str) -> KnowledgeQuestion | None:
+    """이어 묻기 버튼의 말이면 AI 없이 질문으로 바꾼다. 자료에 없는 이름이면 AI에 맡긴다."""
+    found = topics.button_subject(text.strip())
+    if found and search.has_subject(session, found[0], pet.species, found[1]):
+        return KnowledgeQuestion(category=found[0], subject=found[1])
+    return None
+
+
 def _search(
-    session: Session, embedder: Embedder, pet: Pet, question: KnowledgeQuestion
+    session: Session, embedder: Embedder, pet: Pet, question: KnowledgeQuestion, section: int
 ) -> tuple[list[KnowledgeHit], bool]:
     query = KnowledgeQuery(
         category=question.category, species=pet.species, subject=question.subject
     )
     try:
         hits = search.search(
-            session, embedder, query, max_distance=get_settings().knowledge_max_distance
+            session,
+            embedder,
+            query,
+            max_distance=get_settings().knowledge_max_distance,
+            section=section,
         )
     except AiError:
         return [], True

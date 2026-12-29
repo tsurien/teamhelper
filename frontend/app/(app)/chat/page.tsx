@@ -154,6 +154,14 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
       });
   };
 
+  /** 이어 묻기 버튼. 입력창에 적던 글과 사진은 그대로 둔다 */
+  const ask = (text: string) => {
+    setPending({ text, voice: false, photos: [] });
+    void sending
+      .run(() => post(`/conversations/${active}/messages`, { content: text, input_source: "text", photo_upload_id: null }))
+      .then(() => setPending(null));
+  };
+
   const attach = (files: File[]) => {
     const problem = checkPhotos([...photos.map((p) => p.file), ...files]);
     setPhotoError(problem);
@@ -233,6 +241,7 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
                     isLast={m.id === last?.id && !documentFile}
                     busy={sending.busy}
                     onAction={(action_id) => void sending.run(() => post(`/conversations/${active}/actions`, { action_id }))}
+                    onAsk={ask}
                     onRefresh={() => void refresh()}
                   />
                 ))}
