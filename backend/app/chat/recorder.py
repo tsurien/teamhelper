@@ -29,6 +29,7 @@ from app.chat import cards, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.guidance import from_button, guide
 from app.chat.models import Conversation, Message, PhotoSearchState
+from app.chat.period import last_day
 from app.chat.pet_names import (
     NameStatus,
     find_missed_name,
@@ -602,7 +603,10 @@ class Recorder:
                 self._notice("지난 날짜는 일정으로 저장할 수 없어요.", "날짜를 다시 알려 주세요.")
                 return
             day = self._today
-        if item.ends_on and item.ends_on < day:
+        ends_on = item.ends_on
+        if rule and rule.startswith("FREQ=DAILY") and not ends_on:
+            ends_on = last_day(self._message.content, day)
+        if ends_on and ends_on < day:
             self._notice("종료일이 시작일보다 빨라요.", "기간을 다시 알려 주세요.")
             return
         schedule = schedules.create_schedule(
@@ -614,7 +618,7 @@ class Recorder:
             starts_on=day,
             start_time=item.start_time,
             rrule=rule,
-            ends_on=item.ends_on if rule else None,
+            ends_on=ends_on if rule else None,
             source_message_id=self._message.id,
             now=self._now,
         )

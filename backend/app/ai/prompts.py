@@ -33,7 +33,8 @@ schedules - things planned for the FUTURE or repeating.
 - Something the owner says they still have to do or book is a schedule even without a date
   ("미용 맡겨야 하는데" -> grooming, starts_on null). The server then asks for the date.
 - rrule uses only FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY (weekly),
-  BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and set ends_on to the last day.
+  BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and ALWAYS set ends_on to the last
+  day, today included when no start was said (today 2026-12-29 -> ends_on 2027-01-04).
 - start_time is HH:MM and only for a clock time (3시). 아침, 저녁 are not clock times: leave it null and put
   the word in the title ("아침 약 먹이기").
 - Several times a day become several schedules, one per time.
