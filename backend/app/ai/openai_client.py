@@ -116,7 +116,7 @@ class OpenAiClient:
             logger.error("openai %s failed: http %s", purpose, error.status_code)
             raise AiUnavailableError("http error") from None
         except (OpenAIError, ValidationError, ValueError, KeyError, TypeError) as error:
-            logger.error("openai %s failed: %s", purpose, type(error).__name__)
+            logger.error("openai %s failed: %s", purpose, _reason(error))
             raise AiUnavailableError(type(error).__name__) from None
         finally:
             self._log_usage(purpose, status, data, int((time.monotonic() - started) * 1000))
@@ -145,6 +145,15 @@ class OpenAiClient:
                 session.commit()
         except Exception as error:
             logger.warning("ai usage was not saved: %s", type(error).__name__)
+
+
+def _reason(error: Exception) -> str:
+    """형식이 틀렸으면 어느 칸인지까지 적는다. AI가 쓴 값은 적지 않는다."""
+    if not isinstance(error, ValidationError):
+        return type(error).__name__
+    rows = error.errors(include_input=False, include_context=False, include_url=False)
+    places = {f"{'.'.join(map(str, row['loc']))}({row['type']})" for row in rows}
+    return f"ValidationError {', '.join(sorted(places))}"
 
 
 def _output_text(data: dict[str, Any]) -> str:

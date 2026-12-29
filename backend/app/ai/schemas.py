@@ -3,15 +3,30 @@
 AI에는 처리에 필요한 값만 넘긴다. 회원 ID, 이메일, 파일 경로는 넣지 않는다.
 """
 
+import re
 import uuid
 from datetime import date, time
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from app.core.schemas import SearchConditions
 
+_CLOCK = re.compile(r"(\d{1,2}):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?")
+
+
+def _clock(value: Any) -> Any:
+    """AI가 시각 칸에 "아침"처럼 시각이 아닌 말을 쓰면 비워 둔다. 시각을 추측하지 않는다."""
+    if not isinstance(value, str):
+        return value
+    found = _CLOCK.fullmatch(value.strip())
+    if found is None or int(found[1]) > 23:
+        return None
+    return time(int(found[1]), int(found[2]))
+
+
+Clock = Annotated[time | None, BeforeValidator(_clock)]
 ActivityType = Literal["walk", "vet", "grooming", "other"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 Species = Literal["dog", "cat"]
@@ -57,7 +72,7 @@ class ExtractedActivity(_OwnRecord):
     description: str | None = None
     occurred_on: date | None = None  # 말하지 않았으면 None. 서버가 게시일로 채운다.
     time_of_day: TimeOfDay | None = None
-    occurred_time: time | None = None
+    occurred_time: Clock = None
     tags: list[str] = Field(default_factory=list)  # 글에 나온 장소·사물·상황
 
 
@@ -79,7 +94,7 @@ class ExtractedSchedule(_OwnRecord):
     title: str = Field(max_length=60)
     schedule_type: ScheduleType
     starts_on: date | None = None  # 날짜도 반복도 말하지 않았으면 None. 서버가 되묻는다.
-    start_time: time | None = None
+    start_time: Clock = None
     rrule: str | None = None  # RFC 5545. FREQ, INTERVAL, BYDAY, BYMONTHDAY만 쓴다.
     ends_on: date | None = None
 

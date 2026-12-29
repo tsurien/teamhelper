@@ -18,7 +18,7 @@ activities - things the pet ALREADY did.
 - One real event is one activity even if several sentences describe it. "공원에서 뛰어다녔어. 집에 와서
   뻗었어" is one walk.
 - title: at most 60 characters, short noun phrase. description: only extra facts said, else null.
-- time_of_day / occurred_time only if said. tags: up to 5 short nouns said in the text (places, things).
+- time_of_day / occurred_time only if said. occurred_time is HH:MM and only for a clock time (3시). tags: up to 5 short nouns said in the text (places, things).
 - Symptoms, medication and weight alone are not activities.
 health_notes - symptoms, medicine taken, or other health facts that already happened. content keeps the
   owner's own words about that fact only.
@@ -34,6 +34,8 @@ schedules - things planned for the FUTURE or repeating.
   ("미용 맡겨야 하는데" -> grooming, starts_on null). The server then asks for the date.
 - rrule uses only FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY (weekly),
   BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and set ends_on to the last day.
+- start_time is HH:MM and only for a clock time (3시). 아침, 저녁 are not clock times: leave it null and put
+  the word in the title ("아침 약 먹이기").
 - Several times a day become several schedules, one per time.
 """.strip()
 

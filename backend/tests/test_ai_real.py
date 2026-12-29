@@ -247,3 +247,22 @@ def test_unreadable_document_is_not_safe():
         local_ocr.LocalDocumentMasker().mask(_document("")).masked
     )
     assert check.unresolved_labels == [local_ocr.UNREADABLE]
+
+
+@pytest.mark.parametrize(
+    ("said", "saved"),
+    [("아침", None), ("", None), ("25:00", None), ("8:05", "08:05:00"), ("15:00:00Z", "15:00:00")],
+)
+def test_words_in_a_time_field_do_not_lose_the_record(said: str, saved: str | None, answer: Answer):
+    item = {"title": "아침 약", "schedule_type": "medication", "start_time": said}
+    answer({"schedules": [item]})
+    result = OpenAiRecordExtractor(CLIENT).extract("아침마다 약 먹여야 해", CONTEXT)
+    found = result.schedules[0].start_time
+    assert (found and found.isoformat()) == saved
+
+
+def test_log_names_the_field_but_not_the_content(answer: Answer, caplog: pytest.LogCaptureFixture):
+    answer({"activities": [{"activity_type": "비밀", "title": "산책"}]})
+    with pytest.raises(AiUnavailableError):
+        OpenAiRecordExtractor(CLIENT).extract("산책했어", CONTEXT)
+    assert "activities.0.activity_type" in caplog.text and "비밀" not in caplog.text
