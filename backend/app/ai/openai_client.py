@@ -1,4 +1,4 @@
-"""OpenAI Responses API 호출. 정해 둔 JSON 형식으로만 답을 받는다(Structured Outputs).
+"""OpenAI Python SDK로 Responses API를 부른다. 정해 둔 JSON 형식으로만 답을 받는다(Structured Outputs).
 
 - 요청과 응답의 내용은 로그에 남기지 않는다. ai_usage_logs에는 토큰, 비용, 시간만 적는다.
 - store를 꺼서 OpenAI의 응답 저장 기능을 쓰지 않는다. 악용 감시용 보관은 별개이다.
@@ -10,7 +10,7 @@ import time
 from decimal import Decimal
 from typing import Any, TypeVar
 
-import httpx
+from openai import APIStatusError, APITimeoutError, OpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,6 @@ from app.core.models import AiUsageLog
 logger = logging.getLogger("crumbie.ai")
 T = TypeVar("T", bound=BaseModel)
 
-_URL = "https://api.openai.com/v1/responses"
 # 100만 토큰당 달러 (입력, 출력). 2026-12-21 OpenAI 가격표 기준이며 사용 기록의 추정값에만 쓴다.
 _PRICES = {"gpt-6-luna": (Decimal("0.10"), Decimal("0.50"))}
 # 모델에 보내는 형식에서 빼는 값. 길이와 범위는 답을 받은 뒤 다시 검사한다.
@@ -72,10 +71,12 @@ def text_part(text: str) -> dict[str, str]:
 
 
 class OpenAiClient:
-    def __init__(self, api_key: str, model: str, timeout: float = 25.0) -> None:
-        self._headers = {"Authorization": f"Bearer {api_key}"}
+    def __init__(
+        self, api_key: str, model: str, timeout: float = 25.0, sdk: OpenAI | None = None
+    ) -> None:
+        # 다시 부르기는 화면의 "다시 보내기"에 맡긴다. 여기서 되풀이하면 답이 끝없이 늦어진다.
+        self._sdk = sdk or OpenAI(api_key=api_key, timeout=timeout, max_retries=0)
         self._model = model
-        self._timeout = timeout
 
     def ask(
         self,
@@ -103,20 +104,18 @@ class OpenAiClient:
         }
         started, status, data = time.monotonic(), "failed", {}
         try:
-            response = httpx.post(_URL, headers=self._headers, json=body, timeout=self._timeout)
-            response.raise_for_status()
-            data = response.json()
+            data = self._sdk.responses.create(**body).model_dump(mode="json", warnings=False)
             result = answer.model_validate_json(_output_text(data))
             status = "success"
             return result
-        except httpx.TimeoutException:
+        except APITimeoutError:
             status = "timeout"
             raise AiTimeoutError from None
-        except httpx.HTTPStatusError as error:
+        except APIStatusError as error:
             # 키나 사용 한도 문제를 찾을 수 있게 상태 번호만 남긴다.
-            logger.error("openai %s failed: http %s", purpose, error.response.status_code)
+            logger.error("openai %s failed: http %s", purpose, error.status_code)
             raise AiUnavailableError("http error") from None
-        except (httpx.HTTPError, ValidationError, ValueError, KeyError, TypeError) as error:
+        except (OpenAIError, ValidationError, ValueError, KeyError, TypeError) as error:
             logger.error("openai %s failed: %s", purpose, type(error).__name__)
             raise AiUnavailableError(type(error).__name__) from None
         finally:

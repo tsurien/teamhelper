@@ -9,6 +9,7 @@ from fastapi import Depends
 from app.ai import local_ocr
 from app.ai.fakes import fake_ai_services
 from app.ai.food_safety import FoodSafeRecords
+from app.ai.graph import GraphRecordExtractor
 from app.ai.interfaces import AiServices
 from app.ai.openai_client import OpenAiClient
 from app.ai.openai_embedder import OpenAiEmbedder
@@ -43,7 +44,9 @@ def get_ai_services() -> AiServices:
     services = replace(
         services,
         # 일정, 사진 찾기, 다른 이름 확인까지 한 번에 뽑는다. 위험 음식은 규칙으로 한 번 더 본다.
-        record_extractor=FoodSafeRecords(OpenAiRecordExtractor(client)),
+        record_extractor=GraphRecordExtractor(client)
+        if settings.ai_flow == "graph"
+        else FoodSafeRecords(OpenAiRecordExtractor(client)),
         search_parser=OpenAiSearchParser(client),
         photo_reviewer=OpenAiPhotoReviewer(client),
         photo_grouper=OpenAiPhotoGrouper(client),

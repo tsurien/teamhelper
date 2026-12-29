@@ -8,14 +8,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
+from openai import OpenAI
 from PIL import Image, ImageDraw, ImageFont
 
 from app.ai import local_ocr, provider
-from app.ai.food_safety import FoodSafeRecords
 from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.ai.fakes import FakeMedicalDocumentExtractor
+from app.ai.food_safety import FoodSafeRecords
+from app.ai.graph import GraphRecordExtractor, steps
 from app.ai.openai_client import OpenAiClient, strict_schema
 from app.ai.openai_services import (
     AlbumTextAnswer,
@@ -50,20 +52,33 @@ def answer(monkeypatch: pytest.MonkeyPatch) -> Answer:
     def use(result: Any, status: int = 200) -> list[dict[str, Any]]:
         calls: list[dict[str, Any]] = []
 
-        def post(url: str, **request: Any) -> httpx.Response:
-            calls.append(request["json"])
+        def handle(request: httpx2.Request) -> httpx2.Response:
+            assert request.url.path == "/v1/responses"
+            calls.append(json.loads(request.content))
             if isinstance(result, Exception):
                 raise result
-            part = {"type": "output_text", "text": json.dumps(result)}
+            part = {"type": "output_text", "text": json.dumps(result), "annotations": []}
             body = {
                 "id": "resp_1",
+                "object": "response",
                 "status": "completed",
-                "output": [{"type": "reasoning"}, {"type": "message", "content": [part]}],
-                "usage": {"input_tokens": 10, "output_tokens": 5},
+                "output": [
+                    {"id": "rs_1", "type": "reasoning", "summary": []},
+                    {
+                        "id": "msg_1",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [part],
+                    },
+                ],
+                "usage": {"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
             }
-            return httpx.Response(status, json=body, request=httpx.Request("POST", url))
+            return httpx2.Response(status, json=body)
 
-        monkeypatch.setattr(httpx, "post", post)
+        transport = httpx2.Client(transport=httpx2.MockTransport(handle))
+        sdk = OpenAI(api_key="sk-secret", max_retries=0, http_client=transport)
+        monkeypatch.setattr(CLIENT, "_sdk", sdk)
         return calls
 
     return use
@@ -78,6 +93,8 @@ def answer(monkeypatch: pytest.MonkeyPatch) -> Answer:
         PhotoGroupAnswer,
         MedicalExtraction,
         AlbumTextAnswer,
+        steps.Plan,
+        *(answer for _, answer in steps.BRANCHES.values()),
     ],
 )
 def test_schema_is_strict(model: type):
@@ -108,8 +125,8 @@ def test_record_request_is_not_stored(answer: Answer):
 @pytest.mark.parametrize(
     ("result", "status", "error"),
     [
-        (httpx.ReadTimeout("x"), 200, AiTimeoutError),
-        (httpx.ConnectError("x"), 200, AiUnavailableError),
+        (httpx2.ReadTimeout("x"), 200, AiTimeoutError),
+        (httpx2.ConnectError("x"), 200, AiUnavailableError),
         ({}, 401, AiUnavailableError),
         ({"activities": [{"activity_type": "nap", "title": "낮잠"}]}, 200, AiUnavailableError),
     ],
@@ -176,7 +193,10 @@ def test_document_is_never_sent_without_local_check(settings_env: pytest.MonkeyP
     choose = provider.get_ai_services.__wrapped__
     settings_env.setattr(local_ocr, "is_available", lambda: False)
     services = choose()
-    assert isinstance(services.record_extractor, FoodSafeRecords)
+    assert isinstance(services.record_extractor, GraphRecordExtractor)
+    settings_env.setenv("AI_FLOW", "single")
+    get_settings.cache_clear()
+    assert isinstance(choose().record_extractor, FoodSafeRecords)
     assert isinstance(services.medical_extractor, FakeMedicalDocumentExtractor)
     settings_env.setattr(local_ocr, "is_available", lambda: True)
     services = choose()
