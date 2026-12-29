@@ -64,9 +64,9 @@ def test_upgrade_downgrade_upgrade(
         " WHERE table_schema IN ('public', 'knowledge') AND table_name <> 'alembic_version'"
     )
     for action, revision, tables, triggers in [
-        ("upgrade", "head", 32, 22),
+        ("upgrade", "head", 33, 22),
         ("downgrade", "base", 0, 0),
-        ("upgrade", "head", 32, 22),
+        ("upgrade", "head", 33, 22),
     ]:
         run_alembic(url, action, revision)
         with engine.connect() as connection:

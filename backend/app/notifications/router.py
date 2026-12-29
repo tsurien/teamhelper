@@ -21,7 +21,8 @@ class Notification(BaseModel):
     """받은 알림 (6.38)"""
 
     id: uuid.UUID
-    notification_type: Literal["schedule", "anniversary", "inactive"]
+    notification_type: Literal["schedule", "anniversary", "inactive", "stats_report"]
+    report_period: Literal["week", "month"] | None  # 리포트 알림이 여는 기간
     pet_id: uuid.UUID | None
     title: str
     body: str
@@ -36,6 +37,12 @@ class UnreadCount(BaseModel):
     """읽지 않은 알림 수 (6.39)"""
 
     count: int
+
+
+def _report_period(row: models.Notification) -> Literal["week", "month"] | None:
+    if row.notification_type != "stats_report":
+        return None
+    return "month" if row.dedupe_key.startswith("report:month:") else "week"
 
 
 def _target(row: models.Notification) -> Ref | None:
@@ -60,6 +67,7 @@ def list_notifications(
         Notification(
             id=row.id,
             notification_type=row.notification_type,
+            report_period=_report_period(row),
             pet_id=row.pet_id,
             title=row.title,
             body=row.body,

@@ -12,6 +12,7 @@ from app.knowledge import models as knowledge
 from app.notifications import models as notifications
 from app.pets import models as pets
 from app.schedules import models as schedules
+from app.stats import models as stats
 
 __all__ = [
     "Base",
@@ -26,4 +27,5 @@ __all__ = [
     "notifications",
     "pets",
     "schedules",
+    "stats",
 ]

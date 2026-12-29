@@ -60,6 +60,13 @@ def is_safe(line: str, said: Sequence[str], *, is_talk: bool = False) -> bool:
         return False
     if line.count("?") > int(is_talk) or _BANNED.search(line):
         return False
+    return is_grounded(line, known)
+
+
+def is_grounded(line: str, known: str) -> bool:
+    """알고 있는 숫자, 장소, 날씨만 말하고, 건강 판단과 하지 않은 일을 말하지 않는다."""
+    if not _ENDS.search(line) or _BANNED.search(line):
+        return False
     if not set(re.findall(r"\d+", line)) <= set(re.findall(r"\d+", known)):
         return False
     if any(word not in known for word in _WEATHER.findall(line)):

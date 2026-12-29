@@ -411,7 +411,8 @@ export type ChatReply = {
 /** 받은 알림 (6.38) */
 export type Notification = {
   id: string;
-  notification_type: "schedule" | "anniversary" | "inactive";
+  notification_type: "schedule" | "anniversary" | "inactive" | "stats_report";
+  report_period: "week" | "month" | null;
   pet_id: string | null;
   title: string;
   body: string;
@@ -438,6 +439,23 @@ export type Stats = {
   counts: ActivityCounts | null;
   days_without_records: number;
   walk_trend: TrendPoint[];
+};
+
+/** 주간·월간 리포트. 기록이 없는 기간은 null을 받는다. */
+export type Report = {
+  period: "week" | "month";
+  start_date: string;
+  end_date: string;
+  is_finished: boolean;
+  counts: ActivityCounts;
+  walk_minutes: number | null;
+  timed_walks: number;
+  place: string | null;
+  place_visits: number;
+  weight: { weight_kg: number; previous_kg: number | null } | null;
+  photos: { post_id: string; thumbnail_url: string }[];
+  line: string;
+  is_writing: boolean;
 };
 
 /** 주별 산책 횟수 (6.36). 그 주에 활동 기록이 없으면 count는 null이다. */

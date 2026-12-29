@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { use, useState } from "react";
 import { ColumnChart } from "../../_components/Charts";
 import { Icon } from "../../_components/Icon";
 import { LoadState, PageHeader } from "../../_components/ui";
-import { addDays, categories, countedTypes, shortDate, toDate, today, toIso } from "../../_lib/format";
+import { addDays, categories, countedTypes, firstParam, shortDate, toDate, today, toIso } from "../../_lib/format";
+import type { SearchParams } from "../../_lib/format";
 import { usePet } from "../../_lib/pet";
 import type { Stats } from "../../_lib/types";
 import { useApi } from "../../_lib/useApi";
+import { ReportCard } from "./_components/ReportCard";
 
 type Range = Stats["period"];
 
@@ -19,11 +21,21 @@ function dayIn(range: Range, offset: number) {
   return toIso(new Date(now.getFullYear(), now.getMonth() + offset, 1));
 }
 
+/** 리포트 알림에서 열 때, 그 날짜가 든 기간이 몇 번째 전인지 */
+function offsetOf(range: Range, date: string | undefined) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 0;
+  const [then, now] = [toDate(date), toDate(today())];
+  if (range === "month") return Math.min(0, (then.getFullYear() - now.getFullYear()) * 12 + then.getMonth() - now.getMonth());
+  const monday = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+  return Math.min(0, Math.round((monday(then) - monday(now)) / (7 * 24 * 60 * 60 * 1000)));
+}
+
 /** 통계: 산책·병원·미용 횟수와 최근 5주 산책 (FR-068, FR-069, API-075) */
-export default function StatsPage() {
+export default function StatsPage({ searchParams }: { searchParams: SearchParams }) {
   const pet = usePet();
-  const [range, setRange] = useState<Range>("week");
-  const [offset, setOffset] = useState(0);
+  const params = use(searchParams);
+  const [range, setRange] = useState<Range>(firstParam(params.period) === "month" ? "month" : "week");
+  const [offset, setOffset] = useState(() => offsetOf(range, firstParam(params.date)));
   const { data: stats, error, reload } = useApi<Stats>(`/pets/${pet.id}/stats?period=${range}&date=${dayIn(range, offset)}`);
 
   const label = !stats
@@ -67,6 +79,8 @@ export default function StatsPage() {
           </button>
         </div>
       </div>
+
+      <ReportCard key={`${range}:${offset}`} period={range} date={dayIn(range, offset)} offset={offset} />
 
       {!stats ? (
         <LoadState error={error} onRetry={reload} />

@@ -18,7 +18,7 @@ def _week_start(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def _bounds(period: Period, day: date) -> tuple[date, date]:
+def period_bounds(period: Period, day: date) -> tuple[date, date]:
     if period == "week":
         start = _week_start(day)
         return start, start + timedelta(days=6)
@@ -28,7 +28,7 @@ def _bounds(period: Period, day: date) -> tuple[date, date]:
 
 def read_stats(session: Session, pet: Pet, period: Period, day: date | None) -> Stats:
     today = today_kst()
-    start, end = _bounds(period, day or today)
+    start, end = period_bounds(period, day or today)
     # 지난 기간을 보면 그 기간의 마지막 주, 이번 기간이면 이번 주까지 5주를 보여준다.
     last_week = _week_start(min(end, today))
     weeks = [last_week - timedelta(weeks=ago) for ago in reversed(range(TREND_WEEKS))]

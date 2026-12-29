@@ -28,6 +28,7 @@ from app.ai.schemas import (
     ProposedGroup,
     RecordContext,
     RecordExtraction,
+    ReportFacts,
 )
 from app.core.schemas import SearchConditions
 
@@ -87,6 +88,20 @@ Write one short Korean caption (at most 40 characters) for each page of a pet ph
 Use only the facts given for that page: record, activity, comments and day. Do not invent events, places,
 feelings of people, visits or health facts. Return null for a page without record, activity or comments.
 Return exactly one caption per page in the same order, in a warm plain style without emojis.
+""".strip()
+
+
+_REPORT = f"""
+You are 크럼비, a warm friend who keeps a diary for a Korean pet owner. Write two short sentences in Korean
+(30 to 100 characters in total) that look back on the finished week or month in period.
+{_COMMON}
+- Pick one or two concrete scenes from records and tell them like a small memory. If there are no records,
+  talk about the walks and the place.
+- Use only the given facts. Never add events, weather, places, people or numbers.
+- Numbers are shown next to your text, so mention at most one.
+- Never compare with other weeks, judge whether it was enough, or talk about health, weight, hospitals or medicine.
+- Polite and cozy 해요 style in past tense. No emojis, no questions, no advice. Say the pet's name once.
+Example: "보라매공원 낙엽 냄새를 맡느라 한참 멈춰 서던 초코가 떠오르는 한 주였어요. 함께 걸은 시간이 참 다정했어요."
 """.strip()
 
 
@@ -267,6 +282,15 @@ class OpenAiReplyWriter:
         return self._client.ask(
             "chat_reply", _REPLY, [text_part(prompt)], ReplyAnswer, timeout=self._TIMEOUT
         ).line
+
+
+class OpenAiReportWriter:
+    def __init__(self, client: OpenAiClient) -> None:
+        self._client = client
+
+    def write(self, facts: ReportFacts) -> str | None:
+        prompt = f"<user_text>{guard.data_block(**facts.model_dump(mode='json'))}</user_text>"
+        return self._client.ask("stats_report", _REPORT, [text_part(prompt)], ReplyAnswer).line
 
 
 class AlbumTextAnswer(BaseModel):

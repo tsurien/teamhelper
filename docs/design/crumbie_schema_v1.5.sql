@@ -801,3 +801,17 @@ CREATE TRIGGER trg_jobs_updated_at BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FU
 CREATE INDEX ix_ai_usage_logs_created_at ON ai_usage_logs (created_at);
 
 CREATE INDEX ix_ai_usage_logs_request_id ON ai_usage_logs (request_id);
+
+CREATE TABLE stats_reports (
+  id uuid NOT NULL,
+  pet_id uuid NOT NULL,
+  period varchar(10) NOT NULL,
+  start_date date NOT NULL,
+  facts_key varchar(64),
+  line varchar(200),
+  created_at timestamptz DEFAULT now() NOT NULL,
+  CONSTRAINT pk_stats_reports PRIMARY KEY (id),
+  CONSTRAINT uq_stats_reports_period UNIQUE (pet_id, period, start_date),
+  CONSTRAINT ck_stats_reports_period CHECK (period IN ('week', 'month')),
+  CONSTRAINT fk_stats_reports_pet_id FOREIGN KEY (pet_id) REFERENCES pets (id) ON DELETE CASCADE
+);

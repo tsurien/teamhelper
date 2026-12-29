@@ -20,6 +20,7 @@ from app.ai.schemas import (
     RawDocumentImage,
     RecordContext,
     RecordExtraction,
+    ReportFacts,
 )
 from app.core.schemas import SearchConditions
 
@@ -85,6 +86,12 @@ class ReplyWriter(Protocol):
         ...
 
 
+class ReportWriter(Protocol):
+    def write(self, facts: ReportFacts) -> str | None:
+        """한 주나 한 달을 돌아보는 두 문장. 부른 쪽이 한 번 더 검사한다."""
+        ...
+
+
 class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """글마다 EMBEDDING_DIMENSIONS 길이의 벡터를 같은 순서로 준다.
@@ -105,4 +112,5 @@ class AiServices:
     medical_extractor: MedicalDocumentExtractor
     album_writer: AlbumWriter
     reply_writer: ReplyWriter
+    report_writer: ReportWriter
     embedder: Embedder

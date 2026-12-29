@@ -19,6 +19,7 @@ from app.feed.uploads import delete_expired
 from app.health import documents
 from app.notifications.emails import send_due
 from app.notifications.reminders import DAILY_NOTIFICATIONS, enqueue_daily
+from app.stats import report
 
 logger = logging.getLogger("crumbie.jobs")
 
@@ -32,6 +33,7 @@ HANDLERS: Mapping[str, JobHandler] = {
     albums.RENDER: albums.ALBUM_RENDER,
     withdrawal.JOB_TYPE: withdrawal.ACCOUNT_DELETE,
     "daily_notifications": DAILY_NOTIFICATIONS,
+    report.JOB_TYPE: report.REPORT_LINE,
 }
 POLL_SECONDS = 1.0
 ERROR_WAIT_SECONDS = 30.0

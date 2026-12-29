@@ -20,6 +20,7 @@ from app.ai.openai_services import (
     OpenAiPhotoReviewer,
     OpenAiRecordExtractor,
     OpenAiReplyWriter,
+    OpenAiReportWriter,
     OpenAiSearchParser,
 )
 from app.core.config import get_settings
@@ -53,6 +54,7 @@ def get_ai_services() -> AiServices:
         photo_grouper=OpenAiPhotoGrouper(client),
         album_writer=OpenAiAlbumWriter(client),
         reply_writer=OpenAiReplyWriter(client),
+        report_writer=OpenAiReportWriter(client),
         embedder=OpenAiEmbedder(key, settings.embedding_model),
     )
     # 서버 안에서 개인정보를 검사할 수 없으면 진료 문서를 외부로 보내지 않는다.

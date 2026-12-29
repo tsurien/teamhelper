@@ -24,6 +24,7 @@ const mailLabel: Record<Notification["email_status"], string> = {
 const hrefOf = (n: Notification) => {
   if (n.target?.type === "conversation") return `/chat?session=${n.target.id}`;
   if (n.target?.type === "occurrence" && n.target.date) return calendarHref({ id: n.target.id, date: n.target.date });
+  if (n.notification_type === "stats_report") return `/stats?period=${n.report_period ?? "week"}&date=${n.target_date ?? ""}`;
   return n.notification_type === "anniversary" ? "/account/pets" : n.notification_type === "schedule" ? "/calendar" : "/";
 };
 

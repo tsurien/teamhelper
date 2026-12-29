@@ -33,6 +33,7 @@ from app.ai.schemas import (
     RawDocumentImage,
     RecordContext,
     RecordExtraction,
+    ReportFacts,
     TimeOfDay,
 )
 from app.core.schemas import SearchConditions
@@ -346,6 +347,11 @@ class FakeAlbumWriter:
         return [re.split(r"(?<=[.!?])\s+|\n", text.strip())[0] if text else None for text in texts]
 
 
+class FakeReportWriter:
+    def write(self, facts: ReportFacts) -> str | None:
+        return None
+
+
 class FakeReplyWriter:
     """문장을 짓지 않는다. 서버의 정해진 문장이 나간다."""
 
@@ -382,5 +388,6 @@ def fake_ai_services() -> AiServices:
         medical_extractor=FakeMedicalDocumentExtractor(),
         album_writer=FakeAlbumWriter(),
         reply_writer=FakeReplyWriter(),
+        report_writer=FakeReportWriter(),
         embedder=FakeEmbedder(),
     )

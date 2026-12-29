@@ -1625,3 +1625,41 @@ a.list-row:hover,
   grid-template-columns: repeat(auto-fill, minmax(104px, 128px));
   gap: var(--space-3);
 }
+
+/* ---------- 주간·월간 리포트 ---------- */
+.report {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.report .card-head {
+  margin-bottom: 0;
+}
+.report-line {
+  margin: 0;
+  font-size: 1.125rem;
+  text-wrap: balance;
+  line-height: 1.7;
+  word-break: keep-all;
+}
+.report-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 200px));
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+.report-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+.report-facts dt {
+  font: var(--text-small);
+  color: var(--color-text-muted);
+}
+.report-facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

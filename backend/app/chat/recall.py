@@ -84,7 +84,7 @@ def _compare(activity: Activity, item: ExtractedActivity, text: str) -> Same | N
     pairs = [
         (activity.time_of_day, item.time_of_day),
         (activity.occurred_time, item.occurred_time),
-        (_minutes(known), _minutes(text)),
+        (minutes_in(known), minutes_in(text)),
     ]
     if any(old and new and old != new for old, new in pairs):
         return None
@@ -110,7 +110,7 @@ def duration_in(text: str) -> str | None:
     return " ".join(next(iter(found.values())).split()) if len(found) == 1 else None
 
 
-def _minutes(text: str) -> int | None:
+def minutes_in(text: str) -> int | None:
     found = {_to_minutes(match) for match in _LONG.finditer(text)}
     return found.pop() if len(found) == 1 else None
 
@@ -172,8 +172,8 @@ def answer_in(text: str) -> str | None:
 
 
 def already_knows(known: str, answer: str) -> bool:
-    if (minutes := _minutes(answer)) is not None:
-        return _minutes(known) == minutes
+    if (minutes := minutes_in(answer)) is not None:
+        return minutes_in(known) == minutes
     return "".join(answer.split()) in "".join(known.split())
 
 

@@ -223,6 +223,18 @@ class AlbumPageFacts(BaseModel):
     comments: list[str] = Field(default_factory=list)  # 사진 설명
 
 
+class ReportFacts(BaseModel):
+    """리포트 한마디에 쓸 수 있는 사실. 여기에 없는 일은 쓰지 않는다."""
+
+    period: Literal["week", "month"]
+    pet_name: str
+    walks: int
+    walk_minutes: int | None
+    place: str | None
+    groomings: int
+    records: list[str]
+
+
 # --- 진료 문서 ---
 
 

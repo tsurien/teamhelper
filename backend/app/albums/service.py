@@ -108,12 +108,11 @@ def create(session: Session, pet: Pet, body: schemas.AlbumCreate) -> schemas.Alb
             raise ApiError("album_in_progress")
         _delete(session, album)
 
-    period = f"{body.date_from:%Y.%m.%d} ~ {body.date_to:%Y.%m.%d}"
     album = Album(
         user_id=pet.user_id,
         pet_id=pet.id,
         status="preparing",
-        title=body.title or body.topic or f"{pet.name}, {period}",
+        title=body.title or body.topic or f"{pet.name}의 하루하루",
         topic=body.topic,
         period_start=body.date_from,
         period_end=body.date_to,

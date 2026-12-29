@@ -138,6 +138,13 @@ def _activity_slots(activity: Activity) -> dict[str, str]:
     return found
 
 
+def walk_details(activity: Activity) -> tuple[int | None, str | None]:
+    """산책의 길이(분)와 장소. 말하지 않았으면 None."""
+    found = _activity_slots(activity)
+    place = found.get("place")
+    return recall.minutes_in(found.get("duration", "")), None if place == "말함" else place
+
+
 def missing_slots(record: Activity | HealthNote | Schedule) -> list[SlotName]:
     """물어볼 만한 빈칸. 앞의 것부터 묻는다. 진단을 유도하는 칸은 없다."""
     if isinstance(record, Schedule):

@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.auth.models import NotificationSettings, User
+from app.chat import greeting
 from app.core.clock import KST
 from app.core.ids import uuid7
 from app.core.jobs import JobContext, JobHandler, enqueue
@@ -21,9 +22,11 @@ from app.pets.models import Pet
 from app.schedules.models import Schedule, ScheduleOccurrence
 from app.schedules.recurrence import clamp_day
 from app.schedules.service import REMIND_TIME, extend_recurring, recurrence_text
+from app.stats import report
 
 JOB_TYPE = "daily_notifications"
 _INACTIVE_DAYS = 7
+REPORT_KEY = "report:"
 _LOCK_KEY = 6_102_026  # 서버가 여러 개여도 하루 작업을 한 번만 넣게 하는 잠금
 
 
@@ -57,6 +60,7 @@ def _run(session: Session, payload: dict[str, Any], context: JobContext) -> None
     _schedules(session, day, mailable)
     _anniversaries(session, day, mailable)
     _inactive(session, day, mailable)
+    _reports(session, day)
     extend_recurring(session, datetime.now(UTC))
 
 
@@ -184,3 +188,43 @@ def _inactive(session: Session, day: date, mailable: set[uuid.UUID]) -> None:
             title="크럼비에 들른 지 일주일이 넘었어요",
             body="요즘 있었던 일을 짧게 남겨 보세요.",
         )
+
+
+def _reports(session: Session, day: date) -> None:
+    """막 끝난 주와 달의 리포트(P2, FR-072). 기록이 없거나 떠나보낸 아이이면 보내지 않는다.
+
+    메일은 아직 보내지 않는다.
+    """
+    periods = report.due_periods(day)
+    if not periods:
+        return
+    pets = session.scalars(
+        select(Pet).join(User, User.id == Pet.user_id).where(User.status == "active")
+    ).all()
+    for pet in pets:
+        if greeting.has_farewell(session, pet, _at_six(day)):
+            continue
+        for period, start, end in periods:
+            found = report.claim(session, pet, period, start, end)
+            if found is None:
+                continue
+            counts = (
+                ("산책", found.counts.walk),
+                ("병원", found.counts.vet),
+                ("미용", found.counts.grooming),
+            )
+            what = "지난주" if period == "week" else f"{start.month}월"
+            key = f"{REPORT_KEY}{period}:{start.isoformat()}:{pet.id}"
+            _add(
+                session,
+                key,
+                mail=False,
+                user_id=pet.user_id,
+                pet_id=pet.id,
+                notification_type="stats_report",
+                dedupe_key=key,
+                remind_at=_at_six(day),
+                title=f"{pet.name}의 {what} 이야기가 도착했어요",
+                body=" · ".join(f"{name} {count}번" for name, count in counts if count),
+                target_date=start,
+            )
