@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.auth.models import User
-from app.chat import cards
+from app.chat import cards, greeting
 from app.chat.models import Conversation
 from app.chat.replies import add_reply
 from app.chat.schemas import CardAction, CheckIn
@@ -34,6 +34,8 @@ _VISITS = {"vet": "병원", "grooming": "미용"}
 def find(session: Session, user: User, pet: Pet, now: datetime) -> CheckIn | None:
     # 두 창에서 동시에 불러도 한 번만 묻도록 잠근다.
     session.execute(select(Pet.id).where(Pet.id == pet.id).with_for_update())
+    if greeting.has_farewell(session, pet, now):  # 떠나보낸 아이의 일정을 묻지 않는다.
+        return None
     local = now.astimezone(KST)
     today, clock = local.date(), local.time()
     if waiting := _waiting(session, pet, today):

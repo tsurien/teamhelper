@@ -17,7 +17,7 @@ _HURT = re.compile(
     r"구토|설사|기침|헐떡|숨을?\s*(?:못|잘|가쁘)|(?:에서|다가)\s*떨어졌|차에\s*치|기운이?\s*없"
 )
 _FAREWELL = re.compile(
-    r"무지개\s*다리|(?:하늘나라|별나라|강아지별|고양이별)|세상을?\s*떠|떠나\s*보|죽었|안락사"
+    r"무지개\s*다리|(?:하늘나라|별나라|강아지별|고양이별)(?!로\s*(?:다르|나누))|세상을?\s*떠|떠나\s*보|죽었|안락사"
 )
 _CRISIS = re.compile(r"죽고\s*싶|자살|자해|살기\s*싫|사라지고\s*싶|살고\s*싶지\s*않")
 _CUTE = re.compile(r"귀여워\s*죽고\s*싶|좋아\s*죽고\s*싶")
@@ -47,6 +47,31 @@ def sounds_hurt(text: str) -> bool:
     return bool(_HURT.search(text) or _FAREWELL.search(text) or _is_crisis(text))
 
 
+_RECOVERED = re.compile(
+    r"(?<!안 )(?<!안)(?<!덜 )(?<!덜)(?:괜찮아졌|괜찮아진|나았|나은\s*(?:것|거)|좋아졌|멈췄|멎었)"
+)
+
+
+def is_recovered(text: str) -> bool:
+    """나아졌다고 했고, 다른 증상을 함께 말하지 않았다."""
+    found = _RECOVERED.search(text)
+    if found is None:
+        return False
+    symptoms = {match[0] for match in _HURT.finditer(text)}
+    return len(symptoms) <= 1 and not _HURT.search(text[found.end() :])
+
+
+def is_farewell_of(text: str, pet_name: str) -> bool:
+    """다른 동물이나 물건의 이야기로 보이면 제외한다."""
+    if not _FAREWELL.search(text) or re.search(r"친구|이웃|옆집|할머니|할아버지|배터리", text):
+        return False
+    return "죽었" not in text or bool(re.search(rf"{re.escape(pet_name)}|아이|애기|우리", text))
+
+
+def with_object(word: str) -> str:
+    return cards.josa(word, "을", "를")
+
+
 def is_farewell(text: str) -> bool:
     return bool(_FAREWELL.search(text))
 
@@ -59,6 +84,8 @@ def opening(kinds: list[str], text: str, pet_name: str, *, has_question: bool) -
         return _HELP
     if _FAREWELL.search(text):
         return "마음이 많이 아프시겠어요. 들려주셔서 고마워요."
+    if is_recovered(text):
+        return "괜찮아졌다니 다행이에요. 다시 그러면 바로 알려 주세요."
     if "symptom" in kinds or _HURT.search(text):
         return _CONCERN
     first = kinds[0]

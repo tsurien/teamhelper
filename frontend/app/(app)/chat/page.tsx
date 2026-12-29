@@ -13,6 +13,7 @@ import { useAction, useList } from "../../_lib/useApi";
 import { DocumentPanel } from "./_components/DocumentPanel";
 import { MessageView, UserMessage } from "./_components/MessageView";
 import { AiMessage } from "./_components/parts";
+import { useGreeting } from "./_components/useGreeting";
 import { useVoice } from "./_components/useVoice";
 
 /** 챗봇 시작 안내·입력 예시 (FR-018). 사진 예시는 문장을 넣고 파일 고르기를 연다 */
@@ -107,6 +108,8 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
     greeted.current = waiting;
     void reloadSessions();
   }, [waiting, idle, reloadSessions]);
+
+  const { greeting, failed: noGreeting } = useGreeting(pet.id, !active && !pending && !documentFile);
 
   /** 첫 메시지를 보낼 때 대화를 만든다. 만든 뒤 전송이 실패해도 그 대화를 이어 쓴다 */
   const getConversation = async () => {
@@ -267,7 +270,26 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
             ) : pending || documentFile ? null : (
               <div className="chat-welcome">
                 <Mascot size={64} />
-                <h2>반가워요! 오늘 {pet.name}의 하루는 어땠나요?</h2>
+                <h2 aria-live="polite" style={{ minHeight: "1.5em", maxWidth: 560, wordBreak: "keep-all" }}>
+                  {greeting?.text ?? (noGreeting ? "반가워요! 무엇이든 들려주세요." : "")}
+                </h2>
+                {greeting && greeting.replies.length > 0 && (
+                  <div className="row" style={{ justifyContent: "center" }}>
+                    {greeting.replies.map((r) => (
+                      <button
+                        key={r.label}
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => {
+                          setInput(r.text);
+                          document.getElementById("chat-input")?.focus();
+                        }}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p className="muted small">
                   사진과 활동, 건강, 일정은 알려주시면 바로 저장해요.
                   <br />

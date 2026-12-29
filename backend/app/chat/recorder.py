@@ -502,8 +502,9 @@ class Recorder:
         if extraction.search:
             self._search(extraction.search)
         self._save_schedules(extraction.schedules)
-        # 질문은 한 번에 하나만 한다. 떠나보낸 이야기에는 묻지 않는다.
-        can_ask = can_ask and not tone.is_farewell(self._message.content)
+        # 질문은 한 번에 하나만 한다. 떠나보냈거나 다 나았다는 이야기에는 묻지 않는다.
+        text = self._message.content
+        can_ask = can_ask and not tone.is_farewell(text) and not tone.is_recovered(text)
         if can_ask and (question := ask_follow_up(self._conversation, saved, notes)):
             self._result.cards.append(question)
 

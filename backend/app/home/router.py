@@ -1,14 +1,15 @@
-"""홈 요약 API (API-019)와 먼저 묻기(API-100). 여러 도메인의 최근 기록을 모아 준다."""
+"""홈 요약 API (API-019)와 먼저 묻기(API-100), 인사(API-101). 여러 도메인의 최근 기록을 모아 준다."""
 
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.activities import records
 from app.activities.schemas import Activity
-from app.chat import check_in
-from app.chat.schemas import CheckInResult
+from app.chat import check_in, greeting
+from app.chat.schemas import CheckInResult, Greeting
 from app.core.db import SessionDep
 from app.core.errors import error_responses
 from app.core.schemas import CursorQuery, DateRangeQuery
@@ -64,3 +65,18 @@ def read_home(pet: OwnedPet, session: SessionDep) -> Home:
 def check_in_now(user: CurrentUser, pet: OwnedPet, session: SessionDep) -> CheckInResult:
     """끝난 일정이 있으면 챗봇에 질문을 남기고, 남은 일정이 있으면 알려 준다."""
     return CheckInResult(check_in=check_in.find(session, user, pet, datetime.now(UTC)))
+
+
+@router.get(
+    "/greeting",
+    response_model=Greeting,
+    summary="새 대화의 첫인사 (API-101)",
+    responses=error_responses(access="OWNER"),
+)
+def get_greeting(
+    pet: OwnedPet,
+    session: SessionDep,
+    seen: Annotated[list[str] | None, Query(max_length=30)] = None,
+) -> Greeting:
+    """지난 기록에서 하나만 골라 인사한다. seen에 있는 인사는 다시 하지 않는다."""
+    return greeting.find(session, pet, datetime.now(UTC), seen or [])

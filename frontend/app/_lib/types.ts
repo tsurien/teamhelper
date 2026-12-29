@@ -350,6 +350,9 @@ export type ConversationDetail = {
 };
 
 /** 메시지 (6.12) */
+/** 새 대화 첫머리의 인사 (API-101). 버튼은 입력창에 글을 채운다 */
+export type Greeting = { key: string; text: string; replies: { label: string; text: string }[] };
+
 export type Message = {
   id: string;
   role: "user" | "assistant";

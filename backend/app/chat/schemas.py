@@ -57,6 +57,21 @@ class CheckInResult(BaseModel):
     check_in: CheckIn | None
 
 
+class GreetingReply(BaseModel):
+    """누르면 입력창에 채울 글. 보호자가 보내야 저장된다."""
+
+    label: str
+    text: str
+
+
+class Greeting(BaseModel):
+    """새 대화 첫머리의 인사 (API-101)"""
+
+    key: str  # 화면이 이미 보여 준 인사를 다음 날부터 빼 달라고 할 때 쓰는 값
+    text: str
+    replies: list[GreetingReply]
+
+
 class VoiceSession(BaseModel):
     """음성 세션 (6.14)"""
 
