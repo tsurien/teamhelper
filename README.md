@@ -34,8 +34,8 @@ docker compose logs -f         # 로그 보기
 docker compose down            # 종료
 ```
 
-- Backend: http://localhost:8000 (API 문서: http://localhost:8000/docs, 헬스체크: `/health`)
-- Frontend: http://localhost:3000 (헬스체크: `/api/health`)
+- Backend: http://localhost:8100 (API 문서: http://localhost:8100/docs, 헬스체크: `/health`)
+- Frontend: http://localhost:3100 (헬스체크: `/api/health`)
 
 ### 2. 도커 없이 개별 실행 (개발용)
 

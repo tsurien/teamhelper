@@ -1,3 +1,6 @@
+# 팀 폴더(Crumbie)와 함께 켜도 겹치지 않게 이름, 이미지, 포트를 따로 쓴다.
+name: crumbie-why-not
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -7,7 +10,7 @@ services:
       # 내 PC에서만 쓰는 기본값. 배포 환경에서는 POSTGRES_PASSWORD를 반드시 지정한다.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crumbie-local}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -19,13 +22,13 @@ services:
 
   backend:
     build: ./backend
-    image: teamhelper-backend:local
+    image: crumbie-why-not-backend:local
     environment:
       DATABASE_URL: postgresql+psycopg://crumbie:${POSTGRES_PASSWORD:-crumbie-local}@db:5432/crumbie
       # 사진 파일 위치. 아래 backend-files 볼륨에 남는다.
       STORAGE_DIR: /home/appuser/storage
       APP_ENV: ${APP_ENV:-local}
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3100}
       AUTH_SECRET: ${AUTH_SECRET:-}
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
       KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
@@ -36,7 +39,7 @@ services:
       # 카카오·구글 없이 로그인하는 개발용 API. 쓸 때만 true로 켠다.
       DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-false}
     ports:
-      - "8000:8000"
+      - "8100:8000"
     # 테이블 만들기: docker compose exec backend alembic upgrade head
     volumes:
       - ./backend/alembic.ini:/app/alembic.ini:ro
@@ -50,9 +53,9 @@ services:
 
   frontend:
     build: ./frontend
-    image: teamhelper-frontend:local
+    image: crumbie-why-not-frontend:local
     ports:
-      - "3000:3000"
+      - "3100:3000"
     depends_on:
       backend:
         condition: service_healthy
