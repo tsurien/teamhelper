@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DesktopNotifySetting } from "../../_components/DesktopNotify";
 import { Icon } from "../../_components/Icon";
 import { ErrorText, LoadState, Modal, PageHeader } from "../../_components/ui";
 import { api, remove } from "../../_lib/api";
@@ -21,6 +22,7 @@ const mailLabel: Record<Notification["email_status"], string> = {
 };
 
 const hrefOf = (n: Notification) => {
+  if (n.target?.type === "conversation") return `/chat?session=${n.target.id}`;
   if (n.target?.type === "occurrence" && n.target.date) return calendarHref({ id: n.target.id, date: n.target.date });
   return n.notification_type === "anniversary" ? "/account/pets" : n.notification_type === "schedule" ? "/calendar" : "/";
 };
@@ -152,6 +154,7 @@ export default function NotificationsPage() {
           <p className="help">
             생일·입양일(당일 오전 6시)과 7일 동안 접속하지 않았을 때의 알림도 같은 수신함으로 받아요. 이미 보낸 알림은 일정을 바꾸거나 지워도 다시 보내지 않아요.
           </p>
+          <DesktopNotifySetting />
           <div className="row between" style={{ flexWrap: "nowrap" }}>
             <div>
               <strong>이메일 알림</strong>

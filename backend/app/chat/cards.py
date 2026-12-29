@@ -191,6 +191,14 @@ def ask_other_pet(pet_name: str, other: str, actions: list[CardAction]) -> Card:
     )
 
 
+def check_in(question: str, body: str, actions: list[CardAction]) -> Card:
+    return _card("question", question, body=body, actions=actions)
+
+
+def schedule_done(title: str) -> Card:
+    return notice("잘하셨어요! 일정을 완료로 표시했어요", f"‘{title}’ 일정이에요.")
+
+
 def follow_up(target: Ref, question: str) -> Card:
     return _card("follow_up", question, target=target)
 

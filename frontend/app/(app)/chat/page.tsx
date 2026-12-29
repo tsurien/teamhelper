@@ -6,6 +6,7 @@ import { ErrorText, LoadState, Mascot, Modal, PhotoThumb } from "../../_componen
 import { remove, sendForm, sendJson } from "../../_lib/api";
 import { MAX_PHOTOS, addDays, dayOf, firstParam, today, type SearchParams } from "../../_lib/format";
 import { IMAGE_TYPES, checkPhotos, fitPhoto } from "../../_lib/images";
+import { useCheckIn } from "../../_lib/checkIn";
 import { usePet } from "../../_lib/pet";
 import type { ChatReply, Conversation, Message, PhotoUpload } from "../../_lib/types";
 import { useAction, useList } from "../../_lib/useApi";
@@ -89,6 +90,24 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
     window.history.replaceState(null, "", id ? `/chat?session=${id}` : "/chat");
   };
 
+  const { reload: reloadMessages } = messages;
+  const { reload: reloadSessions } = sessions;
+
+  // 크럼비가 먼저 물은 것이 있으면 빈 첫 화면 대신 그 대화를 연다. 한 번만 하므로 새 대화를 막지 않는다
+  const { checkIn, answered } = useCheckIn();
+  const greeted = useRef<string | null>(null);
+  const waiting = checkIn?.conversation_id ?? null;
+  const idle = !active && !input && photos.length === 0 && !pending && !documentFile;
+  useEffect(() => {
+    if (!waiting || greeted.current === waiting) return;
+    if (idle) {
+      setActive(waiting);
+      window.history.replaceState(null, "", `/chat?session=${waiting}`);
+    }
+    greeted.current = waiting;
+    void reloadSessions();
+  }, [waiting, idle, reloadSessions]);
+
   /** 첫 메시지를 보낼 때 대화를 만든다. 만든 뒤 전송이 실패해도 그 대화를 이어 쓴다 */
   const getConversation = async () => {
     if (active) return active;
@@ -98,8 +117,6 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
     return id;
   };
 
-  const { reload: reloadMessages } = messages;
-  const { reload: reloadSessions } = sessions;
   const refresh = useCallback(async () => {
     await Promise.all([reloadMessages(), reloadSessions()]);
   }, [reloadMessages, reloadSessions]);
@@ -110,6 +127,7 @@ export default function ChatPage({ searchParams }: { searchParams: SearchParams 
     if (attempt.current.body !== text) attempt.current = { body: text, key: crypto.randomUUID() };
     const reply = await sendJson<ChatReply>("POST", path, body, attempt.current.key);
     attempt.current = { body: "", key: "" };
+    if (path.startsWith(`/conversations/${waiting}/`)) answered();
     void reloadSessions();
     // 첫 메시지면 보내는 사이에 대화가 새로 생겨 목록이 바뀌었으므로 지금 목록에 붙인다
     const now = latest.current;

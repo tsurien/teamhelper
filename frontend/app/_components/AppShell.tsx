@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { CheckInProvider } from "../_lib/checkIn";
 import { PetProvider, usePetState } from "../_lib/pet";
 import { SessionProvider, useSession } from "../_lib/session";
+import { DesktopNotifyBanner } from "./DesktopNotify";
 import { Icon } from "./Icon";
 import { EmptyState, LoadState, Mascot } from "./ui";
 
@@ -37,7 +39,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <PetProvider>
-        <Shell>{children}</Shell>
+        <CheckInProvider>
+          <Shell>{children}</Shell>
+        </CheckInProvider>
       </PetProvider>
     </SessionProvider>
   );
@@ -156,6 +160,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <span>로그아웃하지 못했어요. 아직 로그인된 상태예요. 잠시 뒤 다시 시도해 주세요.</span>
             </div>
           )}
+          {pet && <DesktopNotifyBanner />}
           {!needsPet || pet ? (
             children
           ) : loading || error ? (

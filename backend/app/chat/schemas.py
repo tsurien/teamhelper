@@ -42,6 +42,21 @@ class ConversationDetail(Conversation):
     search_post_ids: list[uuid.UUID]
 
 
+class CheckIn(BaseModel):
+    """접속했을 때 먼저 건네는 말. upcoming은 알리기만 하고 ask는 챗봇에서 답을 받는다."""
+
+    kind: Literal["upcoming", "ask"]
+    key: str  # 화면이 같은 알림을 두 번 띄우지 않게 구분하는 값
+    title: str
+    body: str
+    conversation_id: uuid.UUID | None
+    target_date: date
+
+
+class CheckInResult(BaseModel):
+    check_in: CheckIn | None
+
+
 class VoiceSession(BaseModel):
     """음성 세션 (6.14)"""
 

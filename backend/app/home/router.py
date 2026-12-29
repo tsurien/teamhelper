@@ -1,14 +1,18 @@
-"""홈 요약 API (API-019). 여러 도메인의 최근 기록을 모아 준다."""
+"""홈 요약 API (API-019)와 먼저 묻기(API-100). 여러 도메인의 최근 기록을 모아 준다."""
+
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.activities import records
 from app.activities.schemas import Activity
+from app.chat import check_in
+from app.chat.schemas import CheckInResult
 from app.core.db import SessionDep
 from app.core.errors import error_responses
 from app.core.schemas import CursorQuery, DateRangeQuery
-from app.core.security import OwnedPet
+from app.core.security import CurrentUser, OwnedPet
 from app.feed import posts
 from app.feed.schemas import FeedPost
 from app.health import service as health
@@ -49,3 +53,14 @@ def read_home(pet: OwnedPet, session: SessionDep) -> Home:
         recent_medical_visits=visits.list_visits(session, pet, _first(2)).items,
         upcoming_occurrences=schedules.upcoming(session, pet, 3),
     )
+
+
+@router.post(
+    "/check-in",
+    response_model=CheckInResult,
+    summary="접속했을 때 먼저 묻기 (API-100)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def check_in_now(user: CurrentUser, pet: OwnedPet, session: SessionDep) -> CheckInResult:
+    """끝난 일정이 있으면 챗봇에 질문을 남기고, 남은 일정이 있으면 알려 준다."""
+    return CheckInResult(check_in=check_in.find(session, user, pet, datetime.now(UTC)))

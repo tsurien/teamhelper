@@ -86,6 +86,7 @@ class Ref(BaseModel):
         "medical_document",
         "schedule",
         "occurrence",
+        "conversation",
     ]
     id: uuid.UUID
     date: date | None

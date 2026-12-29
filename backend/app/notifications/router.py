@@ -7,11 +7,12 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.chat.check_in import conversation_of
 from app.core.db import SessionDep
 from app.core.errors import error_responses
 from app.core.schemas import CursorDep, Page, Ref
 from app.core.security import CurrentUser
-from app.notifications import service
+from app.notifications import models, service
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
@@ -37,6 +38,14 @@ class UnreadCount(BaseModel):
     count: int
 
 
+def _target(row: models.Notification) -> Ref | None:
+    if talk := conversation_of(row.dedupe_key):
+        return Ref(type="conversation", id=talk, date=None)
+    if row.occurrence_id:
+        return Ref(type="occurrence", id=row.occurrence_id, date=row.target_date)
+    return None
+
+
 @router.get(
     "",
     response_model=Page[Notification],
@@ -54,9 +63,7 @@ def list_notifications(
             pet_id=row.pet_id,
             title=row.title,
             body=row.body,
-            target=Ref(type="occurrence", id=row.occurrence_id, date=row.target_date)
-            if row.occurrence_id
-            else None,
+            target=_target(row),
             target_date=row.target_date,
             is_read=row.read_at is not None,
             email_status=email_status or "none",

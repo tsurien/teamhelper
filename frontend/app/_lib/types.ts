@@ -328,6 +328,16 @@ export type Conversation = {
   created_at: string;
 };
 
+/** 접속했을 때 먼저 건네는 말. ask는 챗봇에서 답을 받는다 */
+export type CheckIn = {
+  kind: "upcoming" | "ask";
+  key: string;
+  title: string;
+  body: string;
+  conversation_id: string | null;
+  target_date: string;
+};
+
 /** 대화 상세 (6.7) */
 export type ConversationDetail = {
   id: string;
@@ -459,7 +469,7 @@ export type AlbumPage = {
 
 /** 기록 참조 (6.1) */
 export type Ref = {
-  type: "activity" | "feed_post" | "photo" | "weight" | "health_note" | "medical_visit" | "medical_document" | "schedule" | "occurrence";
+  type: "activity" | "feed_post" | "photo" | "weight" | "health_note" | "medical_visit" | "medical_document" | "schedule" | "occurrence" | "conversation";
   id: string;
   date: string | null;
 };

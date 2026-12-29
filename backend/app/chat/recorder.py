@@ -48,6 +48,7 @@ from app.health import service as health
 from app.health.models import HealthNote
 from app.pets.models import Pet
 from app.schedules import service as schedules
+from app.schedules.models import Schedule, ScheduleOccurrence
 from app.schedules.recurrence import format_rule, parse_rule
 
 # 앨범은 대화에서 만들지 않고 앨범 만들기 화면을 열어 준다 (FR-058).
@@ -61,9 +62,16 @@ _YES = re.compile(
     r"(?:(?:응|네|넵|예|그래|맞아요?|맞습니다|남겨\s*줘|저장해\s*줘|ㅇㅇ|ㅇ)[\s,.!]*)+"
 )
 _NO = re.compile(r"(?:(?:아니|아니야|아니요|아뇨|취소|취소해\s*줘|저장하지\s*마|ㄴㄴ)[\s,.!]*)+")
+# "병원 다녀오셨나요?"에 그렇다고만 답한 말. 다른 내용이 섞이면 AI가 읽는다.
+_WENT = re.compile(
+    r"(?:(?:응|네|넵|예|어|ㅇㅇ)[\s,.!]*)?(?:잘\s*)?(?:병원|미용)?(?:에|은|도)?\s*"
+    r"(?:잘\s*)?(?:다녀\s*왔|갔다\s*왔|갔|했|마쳤|챙겼)(?:어|어요|습니다|음|지)?[\s.!]*"
+)
+_NOT_YET = re.compile(r"(?:(?:아니|아니요|아뇨)[\s,.!]*)?아직(?:이야|이에요|요|안\s*갔어요?)?[\s.!]*")
 _SEARCH_LIMIT = 20
 # 답을 듣고 나중에 저장하는 기록의 순번. 같은 글에서 이미 저장했거나 사진과 저장할 순번과 겹치지 않는다.
 _LATE_INDEX = 100
+_LATER = ("알겠어요. 마치시면 편하게 알려 주세요.", None)
 
 
 @dataclass
@@ -116,6 +124,16 @@ class Recorder:
             self._save_pending_weight(pending, answer["unit"].lower())
             return self._result
 
+        visit = pending if pending and pending["type"] == "check_in" else None
+        if visit and not self._batch:
+            answer = self._message.content.strip()
+            if _YES.fullmatch(answer) or _WENT.fullmatch(answer):
+                self._finish_schedule(visit["fields"])
+                return self._result
+            if _NO.fullmatch(answer) or _NOT_YET.fullmatch(answer):
+                self._notice(*_LATER)
+                return self._result
+
         asked_name = pending if pending and pending["type"] == "other_pet" else None
         if not self._batch:
             answer = self._message.content.strip()
@@ -149,8 +167,8 @@ class Recorder:
         target = self._follow_up_target(follow_up)
         asked_date = pending if pending and pending["type"] == "schedule" else None
         open_question = follow_up["question"] if follow_up and target else None
-        if asked_date:
-            open_question = asked_date["question"]
+        if asked_date or visit:
+            open_question = pending["question"]
         last_search = self._session.get(PhotoSearchState, self._conversation.id)
         extraction = ai.record_extractor.extract(
             self._message.content,
@@ -171,6 +189,8 @@ class Recorder:
             self._answer_follow_up(target, extraction)
         self._add_missed_name(extraction)
         self._process(extraction, ai)
+        if visit:
+            self._link_visit(visit["fields"])
         if not self._result.cards:
             self._notice("산책, 병원, 미용, 건강 메모, 몸무게, 일정을 글로 남길 수 있어요.")
         return self._result
@@ -191,6 +211,76 @@ class Recorder:
             self._save_schedule(
                 ExtractedSchedule.model_validate(fields).model_copy(update={"starts_on": day})
             )
+
+    # --- 먼저 물은 일정의 답 ---
+
+    def _asked_occurrence(
+        self, fields: dict[str, Any]
+    ) -> tuple[ScheduleOccurrence, Schedule] | None:
+        """묻고 나서 지웠거나 캘린더에서 이미 처리한 일정이면 None."""
+        found = self._session.execute(
+            select(ScheduleOccurrence, Schedule)
+            .join(Schedule, Schedule.id == ScheduleOccurrence.schedule_id)
+            .where(
+                ScheduleOccurrence.id == uuid.UUID(fields["occurrence_id"]),
+                ScheduleOccurrence.status == "planned",
+                Schedule.pet_id == self._pet.id,
+            )
+            .with_for_update(of=ScheduleOccurrence)
+        ).first()
+        return (found[0], found[1]) if found else None
+
+    def _finish_schedule(self, fields: dict[str, Any]) -> None:
+        """다녀왔다고 답했으므로 일정을 완료하고, 병원과 미용은 활동으로도 남긴다."""
+        found = self._asked_occurrence(fields)
+        if found is None:
+            self._notice("이미 처리한 일정이에요.")
+            return
+        row, schedule = found
+        row.status = "done"
+        title = row.title_override or schedule.title
+        if schedule.schedule_type not in ("vet", "grooming"):
+            self._result.intents.append("schedule")
+            self._result.cards.append(cards.schedule_done(title))
+            return
+        name = "병원" if schedule.schedule_type == "vet" else "미용"
+        activity = activities.add_from_message(
+            self._session,
+            user=self._user,
+            pet=self._pet,
+            message=self._message,
+            item=ExtractedActivity(
+                activity_type=schedule.schedule_type, title=title, occurred_on=row.occurs_on
+            ),
+            item_index=0,
+            posted_at=self._now,
+        )
+        feed.add_text_post(self._session, activity, f"{name} 다녀왔어요", [])
+        row.activity_id = activity.id
+        self._result.intents.append("activity")
+        self._result.cards.append(cards.saved_activity(activity))
+        if question := ask_follow_up(self._conversation, [activity]):
+            self._result.cards.append(question)
+
+    def _link_visit(self, fields: dict[str, Any]) -> None:
+        """다른 내용과 함께 답했으면, 방금 저장한 활동을 그 일정에 연결한다."""
+        found = self._asked_occurrence(fields)
+        if found is None:
+            return
+        row, schedule = found
+        activity = self._session.scalar(
+            select(Activity).where(
+                Activity.source_message_id == self._message.id,
+                Activity.activity_type == schedule.schedule_type,
+            )
+        )
+        if activity is None:
+            return
+        if activity.date_source == "posting_default":  # 날짜를 말하지 않았으면 그 일정의 날이다.
+            activity.occurred_on = row.occurs_on
+            activity.date_source = "user"
+        if activity.occurred_on == row.occurs_on:
+            row.status, row.activity_id = "done", activity.id
 
     # --- 다른 이름 ---
 
@@ -298,7 +388,12 @@ class Recorder:
         pending = self._conversation.pending_payload
         self._conversation.state = "idle"
         self._conversation.pending_payload = None
-        if pending["type"] == "other_pet":
+        if pending["type"] == "check_in":
+            if choice == "yes":
+                self._finish_schedule(pending["fields"])
+            else:
+                self._notice(*_LATER)
+        elif pending["type"] == "other_pet":
             status: NameStatus = "mine" if choice == "yes" else "other"
             self._answer_who(pending["fields"]["name"], status, pending, ai)
         elif choice == "cancel":
