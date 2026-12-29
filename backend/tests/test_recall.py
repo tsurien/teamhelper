@@ -93,11 +93,11 @@ def test_complaint_is_answered_but_never_written_down(member: Member, db: Sessio
     reply = member.say(talk, "좀전에 40분 했다고 했잖아")
     assert "죄송해요" in reply["assistant_message"]["opening"]
     [walk] = _walks(db, member)
-    assert walk.description == "40분"
+    assert walk.description == "시간: 40분"
     member.say(talk, "또 산책했어")
     reply = member.say(talk, "아까 말했잖아")
     assert "죄송해요" in reply["assistant_message"]["opening"]
-    assert [row.description for row in _walks(db, member)] == ["40분", None]
+    assert [row.description for row in _walks(db, member)] == ["시간: 40분", None]
 
 
 @pytest.mark.parametrize(

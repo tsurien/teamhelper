@@ -4,12 +4,13 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.schemas import ExtractedActivity
-from app.chat import cards, recall, tone
+from app.chat import cards, greeting, photo_talk, recall, tone
 from app.chat.follow_up import ask_follow_up
 from app.chat.models import Conversation, Message
 from app.chat.replies import add_reply
@@ -160,6 +161,9 @@ def save_groups(
     spoken = list(proposal.activities)
     by_key: dict[str, Activity] = {}
     photo_posts: list[FeedPost] = []
+    # 추정값은 아래에서 지우므로, 한마디 건네는 데 쓸 것만 먼저 읽어 둔다.
+    seen = [photo.analysis or {} for group in groups for photo in group.photos]
+    is_auto = batch.status == "reviewing" and len(groups) == 1
 
     for group in groups:
         spoken_tags: list[str] = []
@@ -210,13 +214,18 @@ def save_groups(
     batch.proposal = None
     session.flush()
     if conversation:
-        _reply(session, conversation, saver, now, saver.spoken_text)
+        _reply(session, conversation, saver, now, seen if is_auto else [])
     return photo_posts
 
 
 def _reply(
-    session: Session, conversation: Conversation, saver: _Saver, now: datetime, text: str
+    session: Session,
+    conversation: Conversation,
+    saver: _Saver,
+    now: datetime,
+    seen: list[dict[str, Any]],
 ) -> None:
+    text = saver.spoken_text
     replies = [cards.photo_linked(activity) for activity in saver.linked]
     replies += [cards.saved_activity(activity) for activity in saver.activities]
     replies += [
@@ -224,14 +233,21 @@ def _reply(
         for post in saver.posts
         if post.activity_id is None
     ]
-    question = ask_follow_up(conversation, saver.activities)
+    pet = session.get_one(Pet, conversation.pet_id)
+    pet_name = pet.name
+    if greeting.has_farewell(session, pet, now):  # 떠나보낸 아이의 사진에는 조용히 저장만 한다.
+        seen = []
+    question = ask_follow_up(conversation, saver.activities, now=now)
+    if question is None and not (saver.activities or saver.linked):
+        question = photo_talk.ask(session, conversation, saver.posts, seen, text, now)
     if question:
         replies.append(question)
     kinds = [activity.activity_type for activity in saver.activities] or ["saved_photo"]
-    pet_name = session.get_one(Pet, conversation.pet_id).name
     # 사진을 받았을 때 이미 걱정하는 말을 했으면 되풀이하지 않는다. 사진을 더 달라고도 하지 않는다.
     opening = (
         None if tone.sounds_hurt(text) else tone.opening(kinds, text, pet_name, has_question=True)
     )
+    if not text or not (saver.activities or saver.linked):
+        opening = photo_talk.remark(seen, text) or opening
     after = max(now, conversation.last_message_at or now)
     add_reply(session, conversation, replies, after=after, opening=opening)

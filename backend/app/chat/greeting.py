@@ -88,7 +88,10 @@ def _schedule(session: Session, pet: Pet, today: date) -> Greeting | None:
         return None
     row, schedule = found
     text = f"내일 ‘{row.title_override or schedule.title}’ 일정이 있어요."
-    if schedule.schedule_type == "vet":
+    if row.start_time is None and schedule.schedule_type in ("vet", "grooming"):
+        name = "병원" if schedule.schedule_type == "vet" else "미용"
+        text += f" 몇 시인지 “내일 {name}은 3시야”처럼 알려 주시면 같이 적어 둘게요."
+    elif schedule.schedule_type == "vet":
         text += " 병원에서 물어볼 증상이 있으면 미리 남겨 두시겠어요?"
     else:
         text += " 오늘 있었던 일도 편하게 들려주세요."

@@ -140,7 +140,7 @@ def test_clear_photos_are_saved_at_once(
     member.say(talk, "30분")
     db.rollback()
     activity = db.scalar(select(Activity).where(Activity.pet_id == member.pet_id))
-    assert activity.description == "30분"
+    assert activity.description == "시간: 30분"
 
 
 def test_eleven_photos_are_refused(member: Member, db: Session, storage: LocalStorage):

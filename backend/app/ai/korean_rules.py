@@ -7,7 +7,15 @@ import calendar
 import re
 from datetime import date, time, timedelta
 
-from app.ai.schemas import ActivityType, ExtractedSchedule, ScheduleType
+from app.ai.schemas import (
+    ActivityType,
+    ExtractedSchedule,
+    RecordContext,
+    ScheduleType,
+    SlotName,
+    SlotUpdate,
+    Topic,
+)
 from app.core.schemas import SearchConditions
 
 _WEEKDAYS = "월화수목금토일"
@@ -317,3 +325,45 @@ def search_conditions(
         tags=last.tags,
         keywords=list(dict.fromkeys([*last.keywords, *found.keywords]))[:10],
     )
+
+
+# --- 앞에서 저장한 기록 고치기 ---
+
+_LENGTH_OF_TIME = re.compile(r"\d+\s*시간(?:\s*(?:\d+\s*분|반))?|한\s*시간(?:\s*반)?|\d+\s*분")
+_PLACE_NAME = re.compile(r"[가-힣]*(?:공원|골목|동네|놀이터|바다|천변|운동장)")
+_FIX = re.compile(r"아니|말고|정정|아까|그거")
+_UNKNOWN = re.compile(r"모르겠|몰라|글쎄|기억\s*안|기억이?\s*안")
+
+
+def find_updates(text: str, context: RecordContext) -> list[SlotUpdate]:
+    """가짜 AI용. 지금 이야기하고 있는 기록의 칸을 낱말 규칙으로 채운다."""
+    asked, found = context.open_question or "", []
+    live = [topic for topic in context.topics if not topic.earlier]
+    walk = next((t for t in [*live, *context.topics] if t.kind == "walk"), None)
+    plan = next((t for t in [*live, *context.topics] if t.kind == "schedule"), None)
+    undated = next((t for t in context.topics if t.kind == "undated_schedule"), None)
+
+    def add(topic: Topic, slot: SlotName, value: str | None) -> None:
+        found.append(SlotUpdate(topic=topic.number, slot=slot, value=value))
+
+    if asked and _UNKNOWN.search(text) and live:
+        add(live[0], (live[0].missing or ["detail"])[0], None)
+        return found
+    is_new = "산책했" in text and not _FIX.search(text)
+    lengths = _LENGTH_OF_TIME.findall(text)
+    if walk and lengths and not is_new and ("얼마나" in asked or _FIX.search(text)):
+        add(walk, "duration", lengths[-1])
+    places = _PLACE_NAME.findall(text)
+    if walk and places and not is_new and ("어디로" in asked or _FIX.search(text)):
+        add(walk, "place", places[-1])
+    if walk and "어제" in text and re.search(r"그거|아까", text):
+        add(walk, "date", (context.today - timedelta(days=1)).isoformat())
+    times = [] if lengths else find_times(text)
+    can_fill = plan and ("time" in plan.missing or _FIX.search(text))
+    if can_fill and times and ("몇 시" in asked or "병원" in text or _FIX.search(text)):
+        at = times[-1]
+        hour = at.hour + 12 if at.hour < 8 else at.hour
+        add(plan, "time", f"{hour:02}:{at.minute:02}")
+    if undated and (day := find_date(text, context.today, future=True)):
+        add(undated, "date", day.isoformat())
+    return found

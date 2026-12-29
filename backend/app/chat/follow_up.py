@@ -1,60 +1,60 @@
-"""저장한 기록에 빠진 내용을 하나만 이어서 묻는다."""
+"""빈칸을 하나만 골라 이어서 묻는다. 어떤 칸을 물을지는 dialogue.py가 정한다."""
 
-import re
 from collections.abc import Iterable
+from datetime import datetime
 
 from app.activities.models import Activity
 from app.chat import cards
+from app.chat.dialogue import LIVE, Asked, key_of, missing_slots, question_for
 from app.chat.models import Conversation
 from app.chat.schemas import Card
 from app.core.schemas import Ref
 from app.health.models import HealthNote
-
-_HOW_LONG = re.compile(r"\d+\s*(분|시간)|한\s*시간")
-# 현관에서 달랬다는 말은 산책한 곳이 아니다.
-_WHERE = re.compile(r"(?<!현관)(?<!문앞)(?<!문 앞)에서|공원|골목|동네|놀이터|바다|(?<![가-힣])산에")
-_SINCE = re.compile(r"부터|처음|(\d+|며)\s*일째")
-
-
-def _activity_question(activity: Activity) -> str | None:
-    """이미 말한 내용은 다시 묻지 않는다."""
-    if activity.activity_type == "walk":
-        if not _HOW_LONG.search(activity.raw_text):
-            return "산책은 얼마나 했어요?"
-        return None if _WHERE.search(activity.raw_text) else "산책은 어디로 다녀왔어요?"
-    if activity.description:
-        return None
-    return {"vet": "병원에서 무엇을 했어요?", "grooming": "어떤 미용을 했어요?"}.get(
-        activity.activity_type
-    )
+from app.schedules.models import Schedule
 
 
 def ask_follow_up(
     conversation: Conversation,
     activities: Iterable[Activity],
     notes: Iterable[HealthNote] = (),
+    schedules: Iterable[Schedule] = (),
+    now: datetime | None = None,
 ) -> Card | None:
-    """되묻는 중이거나 이미 물은 것이 있으면 묻지 않는다.
-
-    증상은 언제부터였는지만 묻는다. 진단을 유도하는 질문은 넣지 않는다.
-    """
-    if conversation.state != "idle" or conversation.follow_up:
+    """되묻는 중이거나 이미 물은 칸이면 묻지 않는다. 증상, 일정, 활동 순으로 하나만 묻는다."""
+    if conversation.state != "idle":
         return None
-    for note in notes:
-        if note.note_type == "symptom" and not _SINCE.search(note.content):
-            target = Ref(type="health_note", id=note.id, date=note.noted_on)
-            return _ask(conversation, target, "content", "언제부터 그랬어요?")
-    for activity in activities:
-        if question := _activity_question(activity):
-            target = Ref(type="activity", id=activity.id, date=activity.occurred_on)
-            return _ask(conversation, target, "description", question)
+    asked = Asked.read(conversation)
+    if asked.question:
+        return None
+    for record in (*notes, *schedules, *activities):
+        key = key_of(record)
+        for slot in missing_slots(record):
+            if slot in asked.slots.get(key, []):
+                continue
+            target, question = _ref(record), question_for(record, slot)
+            asked.question = {
+                "target": {"type": target.type, "id": str(target.id)},
+                "field": slot,
+                "question": question,
+                "at": now.isoformat() if now else None,
+            }
+            asked.slots[key] = [*asked.slots.get(key, []), slot]
+            asked.write(conversation)
+            return cards.follow_up(target, question)
     return None
 
 
-def _ask(conversation: Conversation, target: Ref, field: str, question: str) -> Card:
-    conversation.follow_up = {
-        "target": {"type": target.type, "id": str(target.id)},
-        "field": field,
-        "question": question,
-    }
-    return cards.follow_up(target, question)
+def open_question(conversation: Conversation, now: datetime) -> dict | None:
+    """아직 살아 있는 질문. 30분이 지났으면 답을 기다리지 않는다."""
+    question = Asked.read(conversation).question
+    if question and (at := question.get("at")) and now - datetime.fromisoformat(at) > LIVE:
+        return None
+    return question
+
+
+def _ref(record: Activity | HealthNote | Schedule) -> Ref:
+    if isinstance(record, Schedule):
+        return Ref(type="schedule", id=record.id, date=record.starts_on)
+    if isinstance(record, HealthNote):
+        return Ref(type="health_note", id=record.id, date=record.noted_on)
+    return Ref(type="activity", id=record.id, date=record.occurred_on)

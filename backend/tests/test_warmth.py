@@ -20,8 +20,10 @@ class _Writer:
         self._line = line
         self.calls: list[tuple[str, list[str]]] = []
 
-    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
-        self.calls.append((text, list(recent)))
+    def write(
+        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+    ) -> str | None:
+        self.calls.append((text, list(turns)))
         if isinstance(self._line, Exception):
             raise self._line
         return self._line
@@ -48,7 +50,9 @@ def test_everyday_story_is_received_by_ai(member: Member, use: Callable[..., _Wr
     talk = member.talk()
     assert _opening(member, talk, "오늘 저녁에 40분 산책했어") == "저녁에 40분이나 함께 걸으셨네요!"
     member.say(talk, "또 산책했어")
-    assert writer.calls[1] == ("또 산책했어", ["오늘 저녁에 40분 산책했어"])
+    text, turns = writer.calls[1]
+    assert text == "또 산책했어"
+    assert [turn[:4] for turn in turns] == ["보호자:", "크럼비:"]
 
 
 @pytest.mark.parametrize("line", [AiTimeoutError(), None, "한강에서 50분이나 걸으셨네요!"])

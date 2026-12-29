@@ -20,10 +20,13 @@ SENTENCES: list[tuple[str, list[str]]] = [
     ("산책하다가 친구 강아지 만나서 한참 놀았어", []),
     ("미용하고 왔는데 너무 귀여워", []),
     ("현관에서 나 기다리고 있었어", []),
-    ("오늘 몸무게 4.2kg", []),
     ("내일 목욕시키려고", []),
     ("퇴근하고 너무 피곤했는데 그래도 산책 나갔어", []),
 ]
+
+
+TALK = {"오늘 좀 힘들었어", "나 요즘 트러플 덕분에 산다", "심심하다", "오늘 환율 알려줘"}
+SENTENCES += [(text, []) for text in sorted(TALK)]
 
 
 def main() -> None:
@@ -35,11 +38,19 @@ def main() -> None:
     for text, recent in SENTENCES:
         started = time.monotonic()
         try:
-            line = writer.write(text, recent, "트러플") or ""
+            line = (
+                writer.write(
+                    text,
+                    [f"보호자: {said}" for said in recent],
+                    "트러플",
+                    has_record=text not in TALK,
+                )
+                or ""
+            )
         except (AiTimeoutError, AiUnavailableError):
             line = ""
         spent = time.monotonic() - started
-        mark = "사용" if warmth.is_safe(line, [text, *recent]) else "버림"
+        mark = "사용" if warmth.is_safe(line, [text, *recent], is_talk=text in TALK) else "버림"
         print(f"{text}\n  [{mark}, {spent:.1f}초] {line or '(답 없음)'}")
 
 

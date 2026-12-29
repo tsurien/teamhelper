@@ -33,6 +33,8 @@ class Script:
             "asks_medical_advice": False,
             "answers_open_question": False,
             "answer_date": None,
+            "updates": [],
+            "confirms": None,
         }
         self._answers = {"classify": plan | answers.pop("plan", {})} | answers
         self.calls: list[str] = []

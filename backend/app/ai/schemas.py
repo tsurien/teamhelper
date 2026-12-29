@@ -53,6 +53,28 @@ _MAX_ITEMS = 10
 _MAX_SUBJECT = 30
 
 
+SlotName = Literal["duration", "place", "date", "time", "detail", "since"]
+
+
+class Topic(BaseModel):
+    """지금 이야기하고 있는 저장된 기록. 번호로만 가리킨다."""
+
+    number: int
+    kind: str  # walk, vet, grooming, schedule, symptom, undated_schedule
+    title: str
+    filled: dict[str, str] = Field(default_factory=dict)
+    missing: list[SlotName] = Field(default_factory=list)
+    earlier: bool = False  # 조금 지난 기록. 콕 집어 말할 때만 고친다.
+
+
+class SlotUpdate(BaseModel):
+    """이미 있는 기록의 칸을 채우거나 고친다. value가 None이면 모르거나 말하고 싶지 않다는 뜻이다."""
+
+    topic: int
+    slot: SlotName
+    value: str | None
+
+
 class RecordContext(BaseModel):
     """추출에 필요한 배경. today는 '어제' 같은 말을 날짜로 바꿀 때 쓰는 한국 날짜이다."""
 
@@ -63,6 +85,9 @@ class RecordContext(BaseModel):
     open_question: str | None = None
     # 이 대화에서 마지막으로 찾은 조건. "그중에 바다만"처럼 이어서 찾을 때 쓴다.
     last_search: SearchConditions | None = None
+    # 바로 앞의 대화("보호자: ...", "크럼비: ...")와 지금 이야기하고 있는 기록
+    turns: list[str] = Field(default_factory=list)
+    topics: list[Topic] = Field(default_factory=list)
 
 
 class _OwnRecord(BaseModel):
@@ -126,11 +151,20 @@ class RecordExtraction(BaseModel):
     answers_open_question: bool = False
     # open_question이 날짜를 묻고 있을 때 답한 날짜
     answer_date: date | None = None
+    updates: list[SlotUpdate] = Field(default_factory=list)
+    confirms: bool | None = None  # open_question에 그렇다고 했는지, 아니라고 했는지
 
     @model_validator(mode="after")
     def _keep_reasonable(self) -> Self:
         """한마디에서 기록이 수십 개 나오면 속았거나 잘못 읽은 것이다. 앞의 것만 남긴다."""
-        for name in ("activities", "health_notes", "more_eaten", "schedules", "others_pets"):
+        for name in (
+            "activities",
+            "health_notes",
+            "more_eaten",
+            "schedules",
+            "others_pets",
+            "updates",
+        ):
             if len(items := getattr(self, name)) > _MAX_ITEMS:
                 object.__setattr__(self, name, items[:_MAX_ITEMS])
         if self.question and len(self.question.subject) > _MAX_SUBJECT:
@@ -157,6 +191,9 @@ class PhotoSummary(BaseModel):
     confidence: float = Field(ge=0, le=1)
     time_hint: str | None = None
     same_as_previous: bool | None = None
+    scene: Literal["outdoor", "home", "clinic", "salon", "unknown"] = "unknown"
+    # 사진을 보고 건네는 한마디. 사진을 저장할 때 한 번 쓰고 나머지 추정값과 함께 지운다.
+    remark: str | None = Field(default=None, max_length=100)
 
 
 class ProposedGroup(BaseModel):

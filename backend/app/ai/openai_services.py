@@ -7,6 +7,7 @@ import io
 import uuid
 from collections.abc import Sequence
 from datetime import date
+from typing import Literal
 
 from PIL import Image
 from pydantic import BaseModel
@@ -47,6 +48,11 @@ You look at one or two photos of a pet and summarize the visible situation so th
 For each photo, in the given order, return its number, situation (at most 100 characters: place type,
 what the pet is doing, weather if visible), confidence from 0 to 1 that the situation is clear,
 time_hint such as 낮 or 밤 only if visible, and same_as_previous (null for the first photo).
+scene: outdoor (park, street, beach, yard), home, clinic (animal hospital), salon (grooming shop), or unknown
+when you cannot tell.
+remark: one short warm Korean sentence in 해요 style to the owner about what is clearly visible, like a friend
+who just looked at the photo ("잔디밭을 신나게 달리고 있네요!", "이불 속에 쏙 들어가 있네요!"). You may guess
+gently (~인가 봐요). No question. Never mention people, looks of the body, weight, illness or safety.
 Never identify people, read addresses or names, or name an exact place. Never judge health.
 """.strip()
 
@@ -85,20 +91,26 @@ Return exactly one caption per page in the same order, in a warm plain style wit
 
 
 _REPLY = f"""
-You are 크럼비, a warm friend who listens to a Korean pet owner's diary. Write ONE short Korean sentence
-(10 to 45 characters) that receives what the owner just said, before the app shows the saved record.
+You are 크럼비, a warm friend who listens to a Korean pet owner's everyday stories in a pet diary app.
+Write the next thing 크럼비 says, continuing the conversation in turns.
 {_COMMON}
-- Pick up one concrete detail the owner said and answer to that detail, like a friend who listened.
-- Polite and cozy 해요 style ending in 요 or 죠. At most one exclamation mark. No emojis, no question.
-- Use only facts in user_text and recent. Never add weather, places, times, numbers, other animals or what
-  the pet felt. You may be glad with the owner or thank them for their effort.
-- Never mention saving, records, health, medicine or whether something is normal or enough.
-- Say the pet's name at most once, only when natural. Do not repeat the wording of recent.
-- If nothing fits, return null.
+- Pick up a concrete detail the owner said and answer to it, like a friend who has been listening. Connect
+  with turns when it is natural. Do not repeat your earlier wording.
+- Polite and cozy 해요 style. No emojis, no lists. Use only facts in user_text and turns. Never add weather,
+  places, times or numbers. You may gently guess how the owner or pet felt (신났겠어요, 뿌듯하셨겠어요).
+- Never mention illness, medicine, or whether something is normal, enough or healthy. Never say that you
+  saved, recorded, deleted or will remind something: the app shows that by itself.
+- Say the pet's name at most once.
+has_record true: a record card follows. Write ONE short sentence (10 to 45 characters) and no question,
+  because the app asks the next question by itself.
+has_record false: nothing to save. Write one or two short sentences. You may end with one light question about
+  the owner's day or the pet. If asked for something else (news, code, homework, facts), say kindly that you
+  only talk about the pet's days. If the owner sounds tired or sad, comfort first and do not push for records.
+If nothing fits, return null.
 Examples (pet_name 초코): "오늘 저녁에 40분 산책했어" -> "저녁에 40분이나 함께 걸으셨네요!"
-"첫눈 와서 데리고 나갔어" -> "초코랑 첫눈을 같이 맞으셨네요!"
-"미용하고 왔는데 너무 귀여워" -> "귀여워진 초코 자랑, 얼마든지 들을게요!"
+"아 40분 아니고 30분" -> "앗, 30분이었군요!"
 "내일 목욕시키려고" -> "내일은 뽀송뽀송해지는 날이네요!"
+"오늘 너무 피곤하다" -> "오늘 많이 고단하셨군요. 초코 옆에서 푹 쉬셨으면 좋겠어요."
 """.strip()
 
 
@@ -137,6 +149,8 @@ class _ReviewedPhoto(BaseModel):
     confidence: float
     time_hint: str | None
     same_as_previous: bool | None
+    scene: Literal["outdoor", "home", "clinic", "salon", "unknown"]
+    remark: str | None
 
 
 class PhotoReviewAnswer(BaseModel):
@@ -161,6 +175,8 @@ class OpenAiPhotoReviewer:
                 confidence=min(max(item.confidence, 0), 1),
                 time_hint=item.time_hint,
                 same_as_previous=item.same_as_previous if index else None,
+                scene=item.scene,
+                remark=(item.remark or "")[:100] or None,
             )
             for index, (photo, item) in enumerate(zip(photos, answer.photos, strict=True))
         ]
@@ -185,7 +201,7 @@ class OpenAiPhotoGrouper:
 
     def group(self, summaries: Sequence[PhotoSummary], text: str | None) -> PhotoGrouping:
         listed = [
-            {"number": number, **summary.model_dump(exclude={"photo_id"})}
+            {"number": number, **summary.model_dump(exclude={"photo_id", "remark", "scene"})}
             for number, summary in enumerate(summaries, start=1)
         ]
         prompt = f"{guard.data_block(photos=listed)}\n{guard.user_block(text or '')}"
@@ -201,7 +217,9 @@ class OpenAiPhotoGrouper:
                     photo_ids=[ids[number - 1] for number in sorted(group.photo_numbers)],
                     label=group.label[:60],
                     # 보호자가 쓰지 않은 문장이면 넣지 않는다.
-                    content=_owned_text(group.content, text and guard.mask(guard.clean(text))) if several else text,
+                    content=_owned_text(group.content, text and guard.mask(guard.clean(text)))
+                    if several
+                    else text,
                     activity_type=group.activity_type,
                     activity_key=group.activity_key,
                     uncertain=group.uncertain or several,
@@ -241,8 +259,10 @@ class OpenAiReplyWriter:
     def __init__(self, client: OpenAiClient) -> None:
         self._client = client
 
-    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
-        data = guard.data_block(pet_name=pet_name, recent=list(recent))
+    def write(
+        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+    ) -> str | None:
+        data = guard.data_block(pet_name=pet_name, has_record=has_record, turns=list(turns))
         prompt = f"{data}\n{guard.user_block(text)}"
         return self._client.ask(
             "chat_reply", _REPLY, [text_part(prompt)], ReplyAnswer, timeout=self._TIMEOUT

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai.schemas import ExtractedActivity
 from app.chat.models import Conversation, Message
+from app.core.clock import KST
 from app.schedules.models import Schedule, ScheduleOccurrence
 
 _WITHIN = timedelta(hours=3)  # 이보다 오래됐으면 아침과 저녁처럼 다른 활동일 수 있다(잠정값).
@@ -99,6 +100,16 @@ def _compare(activity: Activity, item: ExtractedActivity, text: str) -> Same | N
     return Same(activity, (item.description or text.strip()) if adds_detail else None)
 
 
+def day_of(now: datetime) -> date:
+    return now.astimezone(KST).date()
+
+
+def duration_in(text: str) -> str | None:
+    """글에서 하나로 분명한 시간의 길이. "1시간 반"처럼 말한 그대로 준다."""
+    found = {_to_minutes(match): match[0] for match in _LONG.finditer(text)}
+    return " ".join(next(iter(found.values())).split()) if len(found) == 1 else None
+
+
 def _minutes(text: str) -> int | None:
     found = {_to_minutes(match) for match in _LONG.finditer(text)}
     return found.pop() if len(found) == 1 else None
@@ -111,6 +122,40 @@ def _to_minutes(match: re.Match[str]) -> int:
 
 def places(text: str) -> set[str]:
     return {match[1] or match[2] for match in _PLACE.finditer(text)} - {"앞", "위", "집", "현관"}
+
+
+def only_duration(text: str) -> str | None:
+    """ "40분"처럼 길이만 말하고, 무엇인지 알 수 없는 말."""
+    found = _LONG.search(text)
+    rest = text.replace(found[0], "") if found else text
+    is_only = found and re.fullmatch(r"(?:한|약|정도|쯤|이야|이에요|요|[\s.!?~])*", rest)
+    return found[0] if is_only else None
+
+
+def says_again(text: str) -> bool:
+    return bool(_AGAIN.search(text))
+
+
+def find_untimed(
+    session: Session, pet_id: uuid.UUID, title: str, kind: str, day: date
+) -> tuple[ScheduleOccurrence, Schedule] | None:
+    """같은 날의 같은 일정인데 시각만 비어 있는 것. 시각을 알게 되면 새로 만들지 않고 채운다."""
+    query = (
+        select(ScheduleOccurrence, Schedule)
+        .join(Schedule, Schedule.id == ScheduleOccurrence.schedule_id)
+        .where(
+            Schedule.pet_id == pet_id,
+            Schedule.schedule_type == kind,
+            Schedule.rrule.is_(None),
+            ScheduleOccurrence.occurs_on == day,
+            ScheduleOccurrence.status == "planned",
+            ScheduleOccurrence.start_time.is_(None),
+        )
+    )
+    if kind not in ("vet", "grooming"):
+        query = query.where(Schedule.title == title)
+    rows = session.execute(query.limit(2)).all()
+    return (rows[0][0], rows[0][1]) if len(rows) == 1 else None
 
 
 def is_complaint(text: str) -> bool:

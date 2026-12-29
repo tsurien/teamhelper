@@ -12,6 +12,7 @@ from app.ai.schemas import (
     ExtractedSchedule,
     ExtractedWeight,
     KnowledgeQuestion,
+    SlotUpdate,
 )
 from app.core.schemas import SearchConditions
 
@@ -22,6 +23,8 @@ class Plan(BaseModel):
     asks_medical_advice: bool
     answers_open_question: bool
     answer_date: date | None
+    updates: list[SlotUpdate]
+    confirms: bool | None
 
 
 class Records(BaseModel):
@@ -56,8 +59,9 @@ branches - every specialist that is needed. Several can be needed for one messag
   ate or may have eaten something dangerous (then also record).
 - search: wants to find old photos or posts.
 - When unsure between including and leaving out a specialist, include it.
-- Empty for a greeting, thanks, an unrelated message, something that did not happen, or a message that is
-  only an answer to open_question.
+- Empty for a greeting, thanks, an unrelated message, something that did not happen, or a message that only
+  answers open_question or only updates topics.
+{prompts.DIALOGUE}
 {prompts.OWNERS}
 Here you only fill others_pets. The specialists fill other_name.
 {prompts.FLAGS}
@@ -70,6 +74,8 @@ def _specialist(job: str, *rules: str) -> str:
             f"You read one chat message from a Korean pet owner and extract only {job}.",
             prompts.COMMON,
             "Other parts of the message are handled by someone else. Ignore them.",
+            "turns and topics are only for understanding. Topics are already saved: details, corrections and",
+            "answers about them are handled by someone else, so do not extract them again. 또 or 다시 is new.",
             "If open_question is given and the message only answers it, return empty results.",
             "",
             *rules,

@@ -78,8 +78,10 @@ class AlbumWriter(Protocol):
 
 
 class ReplyWriter(Protocol):
-    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
-        """보호자의 일상 이야기를 받아주는 한 문장. 쓸 말이 없으면 None. 부른 쪽이 한 번 더 검사한다."""
+    def write(
+        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+    ) -> str | None:
+        """일상 이야기를 앞의 대화에 이어 받아준다. 쓸 말이 없으면 None. 부른 쪽이 한 번 더 검사한다."""
         ...
 
 

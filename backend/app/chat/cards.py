@@ -13,7 +13,7 @@ from app.core.schemas import Ref, SearchConditions
 from app.health.models import HealthNote
 from app.health.service import SavedWeight
 from app.knowledge import topics
-from app.schedules.models import Schedule
+from app.schedules.models import Schedule, ScheduleOccurrence
 
 _ACTIVITY_NAMES = {"walk": "산책", "vet": "병원 방문", "grooming": "미용", "other": "활동"}
 _TIME_NAMES = {"morning": "아침", "afternoon": "오후", "evening": "저녁"}
@@ -165,6 +165,22 @@ def saved_schedule(
         target=Ref(type="schedule", id=schedule.id, date=schedule.starts_on),
         details=details,
     )
+
+
+def updated_schedule(schedule: Schedule, row: ScheduleOccurrence) -> Card:
+    details = [_text("날짜", row.occurs_on.isoformat())]
+    if row.start_time:
+        details.append(_text("시각", row.start_time.strftime("%H:%M")))
+    return _card(
+        "saved",
+        f"{schedule.title} 일정에 더해 뒀어요",
+        target=Ref(type="schedule", id=schedule.id, date=row.occurs_on),
+        details=details,
+    )
+
+
+def ask_photo(question: str, actions: list[CardAction]) -> Card:
+    return _card("question", question, actions=actions)
 
 
 def ask_weight_unit(value: Decimal, actions: list[CardAction]) -> Card:

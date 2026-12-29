@@ -86,6 +86,24 @@ answer_date - the date given as an answer when open_question asks for a schedule
 A greeting or unrelated message gives empty results.
 """.strip()
 
+DIALOGUE = """
+turns - the conversation just before this message, oldest first. Use it only to understand what this message
+  refers to. Never extract records from turns.
+topics - records already saved that the conversation may still be about.
+updates - fill or correct a detail of one of the topics. Give its number, the slot and the new value.
+- Read short answers with open_question and turns: "40분", "3시", "보라매공원", "아니 30분이었어", "그거 어제야".
+- One message can update several topics: "3시. 아까 공원은 보라매공원" -> time of the schedule and place of the walk.
+- duration as said (40분, 1시간 반). place is the short place name as said. date is YYYY-MM-DD, time is HH:MM.
+  For a hospital, grooming or vaccination without 오전/오후, choose the daytime hour (3시 -> 15:00, 10시 -> 10:00).
+- since and detail copy the owner's own words.
+- A correction gives the new value only. value is null when the owner does not know or does not want to say.
+- A topic with earlier true is updated only when the message clearly points to it (아까 산책, 내일 병원).
+- 또, 다시, 한 번 더 mean a new event, not an update.
+- Whatever is in updates must not come out again as a new activity, schedule or health_note.
+confirms - when open_question is a yes/no question: true for yes, false for no, null when not answered.
+  "응 한 40분?" is true. "아니 집 앞이야" is false.
+""".strip()
+
 EXTRACT = f"""
 You turn one chat message from a Korean pet owner into structured records for a pet diary.
 {COMMON}
@@ -97,5 +115,6 @@ You turn one chat message from a Korean pet owner into structured records for a 
 {OWNERS}
 {QUESTION}
 {SEARCH}
+{DIALOGUE}
 {FLAGS}
 """.strip()

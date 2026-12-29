@@ -111,14 +111,14 @@ def test_weight_without_unit_is_asked(member: Member, db: Session):
     assert [(item["weight_kg"], item["source"]) for item in weights] == [(4.5, "chat")]
 
 
-def test_unit_question_is_dropped_when_topic_changes(member: Member, db: Session):
+def test_unit_question_waits_while_topic_changes(member: Member, db: Session):
     talk = member.talk()
     member.say(talk, "초코 4.5")
     changed = member.say(talk, "산책했어")
-    assert changed["conversation_state"] == "idle"
+    assert changed["conversation_state"] == "awaiting_clarification"
     assert len(_rows(db, Activity, member)) == 1
     member.say(talk, "kg")
-    assert not _rows(db, WeightMeasurement, member)
+    assert len(_rows(db, WeightMeasurement, member)) == 1
 
 
 def test_clear_part_is_saved_while_asking(member: Member, db: Session):
@@ -150,9 +150,9 @@ def test_follow_up_answer_updates_record(answer: str, member: Member, db: Sessio
     member.say(talk, "산책했어")
     reply = member.say(talk, answer)
     activities = _rows(db, Activity, member)
-    assert [activity.description for activity in activities] == [answer]
+    assert [activity.description for activity in activities] == ["시간: 30분"]
     assert len(_rows(db, FeedPost, member)) == 1
-    assert _kinds(reply) == ["saved"]
+    assert _kinds(reply) == ["saved", "follow_up"]  # 다음 빈칸을 이어서 묻는다.
 
 
 def test_follow_up_is_not_repeated(member: Member, db: Session):

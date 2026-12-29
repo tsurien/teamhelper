@@ -250,8 +250,8 @@ def test_follow_up_updates_only_original_activity(member: Member, db: Session, w
     wire.pending += [_plan("activity"), _evidence(activities=_walk())]
     talk = member.talk()
     assert _kinds(member.say(talk, "산책했어")) == ["saved", "follow_up"]
-    assert _kinds(member.say(talk, "30분")) == ["saved"]
-    assert [row.description for row in _rows(db, Activity, member)] == ["30분"]
+    assert _kinds(member.say(talk, "30분")) == ["saved", "follow_up"]
+    assert [row.description for row in _rows(db, Activity, member)] == ["시간: 30분"]
     assert len(wire.calls) == 2
 
 

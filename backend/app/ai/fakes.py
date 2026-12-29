@@ -130,6 +130,13 @@ class FakeRecordExtractor:
     """정해 둔 낱말만 찾는다. OPENAI_API_KEY가 없을 때 화면과 저장 흐름을 시험하는 용도이다."""
 
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+        result = self._extract(text, context)
+        result.updates = rules.find_updates(text, context)
+        if context.open_question and (match := re.match(r"\s*(응|네|넵|예|맞아|아니)", text)):
+            result.confirms = match[1] != "아니"
+        return result
+
+    def _extract(self, text: str, context: RecordContext) -> RecordExtraction:
         if _ADVICE.search(text) and ("?" in text or "돼" in text or "될까" in text):
             return RecordExtraction(asks_medical_advice=True)
         if rules.is_search(text) or (
@@ -342,7 +349,9 @@ class FakeAlbumWriter:
 class FakeReplyWriter:
     """문장을 짓지 않는다. 서버의 정해진 문장이 나간다."""
 
-    def write(self, text: str, recent: Sequence[str], pet_name: str) -> str | None:
+    def write(
+        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+    ) -> str | None:
         return None
 
 

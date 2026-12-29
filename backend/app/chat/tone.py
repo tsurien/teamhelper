@@ -201,6 +201,11 @@ def small_talk(text: str, pet_name: str) -> Card:
             "언제 어떤 모습이었는지 알려 주시면 건강 메모에 남겨 드릴게요. "
             "상태가 심하거나 걱정되면 기다리지 말고 동물병원에 연락해 주세요.",
         )
+    if length := recall.only_duration(text):
+        return cards.notice(
+            f"{cards.josa(length, '은', '는')} 어떤 이야기예요?",
+            f"산책이었다면 “아까 산책 {length}”처럼 알려 주시면 함께 적어 둘게요.",
+        )
     if _TIRED.search(text):
         return cards.notice(
             "오늘 마음이 그러셨군요. 저한테 들려주셔서 고마워요",

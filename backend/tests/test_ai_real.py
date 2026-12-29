@@ -149,6 +149,7 @@ def _photo(width: int) -> PhotoInput:
 def test_photo_answers_must_match(answer: Answer):
     photos = [_photo(2048), _photo(50)]
     item = {"situation": "공원", "confidence": 1.4, "time_hint": None, "same_as_previous": True}
+    item |= {"scene": "outdoor", "remark": "신나게 달리고 있네요!"}
     answer({"photos": [item | {"number": 1}, item | {"number": 2}]})
     found = OpenAiPhotoReviewer(CLIENT).review(photos)
     assert [row.photo_id for row in found] == [photo.photo_id for photo in photos]
