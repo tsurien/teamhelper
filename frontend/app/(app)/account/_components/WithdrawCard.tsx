@@ -1,19 +1,27 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { Modal } from "../../../_components/ui";
+import { ErrorText, Modal } from "../../../_components/ui";
 import { useSession } from "../../../_lib/session";
-import { providerLabel } from "../../../_mock/data";
+import { ApiError, sendJson } from "../../../_lib/api";
+import { providerLabel } from "../../../_lib/format";
+import { useAction } from "../../../_lib/useApi";
 
-/** 회원 탈퇴 2단계 확인 (FR-009, P1). 화면만 있고 아직 실제로 탈퇴하지 않는다 */
-export function WithdrawCard() {
-  const router = useRouter();
-  const provider = providerLabel[useSession().me.provider];
-  const [step, setStep] = useState<1 | 2 | null>(null); // 탈퇴 확인 단계
+const failures: Record<string, string> = {
+  cancelled: "본인 확인을 취소했어요.",
+  provider_error: "본인 확인에 실패했어요. 가입할 때 쓴 계정으로 다시 시도해 주세요.",
+};
+
+/** 회원 탈퇴 2단계 확인 (FR-009, API-015). result는 본인 확인을 마치고 돌아온 결과다 */
+export function WithdrawCard({ result }: { result?: string }) {
+  const { me } = useSession();
+  const provider = providerLabel[me.provider];
+  const returned = result === "reauthenticated" || (result !== undefined && Object.hasOwn(failures, result));
+  const [step, setStep] = useState<1 | 2 | null>(returned ? 2 : null); // 탈퇴 확인 단계
   const [agree, setAgree] = useState(false);
-  const [verified, setVerified] = useState(false); // 탈퇴 전 카카오·구글 본인 확인
+  const [verified, setVerified] = useState(result === "reauthenticated"); // 탈퇴 전 카카오·구글 본인 확인
+  const { run, busy, error } = useAction();
 
   return (
     <>
@@ -26,7 +34,6 @@ export function WithdrawCard() {
             type="button"
             onClick={() => {
               setAgree(false);
-              setVerified(false);
               setStep(1);
             }}
           >
@@ -71,16 +78,28 @@ export function WithdrawCard() {
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              // TODO(#46): 탈퇴 API(P1)가 준비되면 먼저 호출한다
-              router.push("/login?result=withdrawn");
+              void run(
+                async () => {
+                  await sendJson<void>("POST", "/me/withdrawal", { confirm: true });
+                  window.location.replace("/login?result=withdrawn");
+                },
+                (e) => {
+                  // 본인 확인은 5분 동안만 쓸 수 있다
+                  if (e instanceof ApiError && e.code === "reauthentication_required") setVerified(false);
+                  return false;
+                },
+              );
             }}
           >
             <div className="row between">
               <span className="small">{verified ? "본인 확인을 마쳤어요." : "탈퇴하려면 본인 확인이 필요해요."}</span>
-              <button className="btn btn-outline btn-sm" type="button" disabled={verified} onClick={() => setVerified(true)}>
-                {provider}로 본인 확인
-              </button>
+              {!verified && (
+                <a className="btn btn-outline btn-sm" href={`/api/v1/auth/oauth/${me.provider}/start?mode=reauth`}>
+                  {provider}로 본인 확인
+                </a>
+              )}
             </div>
+            <ErrorText>{error || (!verified && result ? (failures[result] ?? "") : "")}</ErrorText>
             <label className="row small" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
               <span>모든 기록이 바로 삭제되고 복구할 수 없다는 점을 확인했어요.</span>
@@ -89,7 +108,7 @@ export function WithdrawCard() {
               <button className="btn btn-ghost" type="button" onClick={() => setStep(null)}>
                 취소
               </button>
-              <button className="btn btn-danger is-filled" type="submit" disabled={!agree || !verified}>
+              <button className="btn btn-danger is-filled" type="submit" disabled={!agree || !verified || busy}>
                 지금 탈퇴하기
               </button>
             </div>

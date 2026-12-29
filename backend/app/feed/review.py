@@ -21,7 +21,7 @@ from app.core.clock import KST
 from app.core.config import get_settings
 from app.core.jobs import JobContext, JobHandler
 from app.feed.models import Photo, UploadBatch
-from app.feed.proposal import ProposalGroup, read_proposal, write_proposal
+from app.feed.proposal import ProposalGroup, place_spoken, read_proposal, write_proposal
 from app.feed.saving import GroupToSave, save_groups
 from app.feed.uploads import batch_photos, lock_conversation_of, request_grouping
 
@@ -150,6 +150,7 @@ def _propose(session: Session, payload: dict[str, Any], grouping: PhotoGrouping)
 
     proposal = read_proposal(batch)
     by_key: dict[str, ProposalGroup] = {}
+    only_one = len(grouping.groups) == 1
     for number, group in enumerate(grouping.groups, start=1):
         # 활동은 보호자가 글로 말한 것만 인정한다. 사진만 보고 활동을 만들지 않는다.
         shared = by_key.get(group.activity_key) if group.activity_key else None
@@ -157,7 +158,9 @@ def _propose(session: Session, payload: dict[str, Any], grouping: PhotoGrouping)
             (
                 item
                 for item in proposal.activities
-                if item.activity_type == group.activity_type and not item.in_group
+                if item.activity_type == group.activity_type
+                and not item.in_group
+                and not (only_one and item.activity_type == "other")
             ),
             None,
         )
@@ -184,6 +187,7 @@ def _propose(session: Session, payload: dict[str, Any], grouping: PhotoGrouping)
         if proposed.activity_key:
             by_key.setdefault(proposed.activity_key, proposed)
         proposal.groups.append(proposed)
+    place_spoken(proposal)
 
     batch.proposed_group_count = len(proposal.groups)
     is_clear = len(proposal.groups) == 1 and not proposal.groups[0].uncertain

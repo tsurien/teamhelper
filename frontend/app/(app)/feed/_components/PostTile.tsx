@@ -1,9 +1,9 @@
 "use client";
 
-import { fmtDate } from "../../../_mock/data";
+import { PhotoThumb } from "../../../_components/ui";
+import { fmtDate } from "../../../_lib/format";
+import type { FeedPost } from "../../../_lib/types";
 import styles from "../feed.module.css";
-import type { FeedPost } from "../_lib/feed";
-import { FeedPhoto } from "./FeedPhoto";
 
 /** 상세를 닫을 때 초점을 돌려줄 타일의 id */
 export const tileId = (postId: string) => `post-${postId}`;
@@ -17,14 +17,8 @@ export function PostTile({ post, onOpen }: { post: FeedPost; onOpen: () => void 
   const many = post.photos.length > 1;
   const kind = cover ? `사진 ${post.photos.length}장` : "글 기록";
   return (
-    <button
-      id={tileId(post.id)}
-      type="button"
-      className={styles.tile}
-      aria-label={`${fmtDate(post.activity_date)} 게시물, ${kind}${post.content ? `, ${post.content}` : ""}`}
-      onClick={onOpen}
-    >
-      {cover ? <FeedPhoto key={cover.id} src={cover.thumbnail_url} alt="" /> : <span className={styles.note}>{post.content}</span>}
+    <button id={tileId(post.id)} type="button" className={styles.tile} aria-label={`${fmtDate(post.activity_date)} 게시물, ${kind}${post.content ? `, ${post.content}` : ""}`} onClick={onOpen}>
+      {cover ? <PhotoThumb src={cover.thumbnail_url} alt="" ratio="auto" /> : <span className={styles.note}>{post.content}</span>}
       {many && (
         <span className={styles.many} aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round">

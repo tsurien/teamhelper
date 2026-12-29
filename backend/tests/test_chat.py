@@ -158,7 +158,7 @@ def test_follow_up_answer_updates_record(answer: str, member: Member, db: Sessio
 def test_follow_up_is_not_repeated(member: Member, db: Session):
     talk = member.talk()
     member.say(talk, "산책했어")
-    assert _kinds(member.say(talk, "기침을 했어")) == ["saved"]
+    assert _kinds(member.say(talk, "5.2kg이야")) == ["saved"]
     assert _rows(db, Activity, member)[0].description is None
     assert _kinds(member.say(talk, "30분")) == ["notice"]
 
@@ -176,7 +176,7 @@ def test_follow_up_to_deleted_record(member: Member, db: Session):
 # --- 저장하지 않는 경우 ---
 
 
-@pytest.mark.parametrize("text", ["안녕", "내일 산책할 거야"])
+@pytest.mark.parametrize("text", ["안녕", "고마워"])
 def test_notice_saves_nothing(text: str, member: Member, db: Session):
     assert _kinds(member.say(member.talk(), text)) == ["notice"]
     assert not _rows(db, Activity, member) and not _rows(db, HealthNote, member)

@@ -1,4 +1,4 @@
-"""실제 모델 선택과 개발용 추출기의 저장 전 검증."""
+"""API가 쓸 AI를 고르는 곳. OPENAI_API_KEY가 없으면 낱말만 찾는 가짜 AI로 동작한다."""
 
 from dataclasses import replace
 from functools import lru_cache
@@ -6,47 +6,53 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from app.ai.extraction import GPTRecordExtractor, local_answer
-from app.ai.extraction.facts import ground
+from app.ai import local_ocr
 from app.ai.fakes import fake_ai_services
-from app.ai.interfaces import AiServices, RecordExtractor
+from app.ai.food_safety import FoodSafeRecords
+from app.ai.interfaces import AiServices
+from app.ai.openai_client import OpenAiClient
 from app.ai.openai_embedder import OpenAiEmbedder
-from app.ai.schemas import RecordContext, RecordExtraction
+from app.ai.openai_services import (
+    OpenAiAlbumWriter,
+    OpenAiMedicalExtractor,
+    OpenAiPhotoGrouper,
+    OpenAiPhotoReviewer,
+    OpenAiRecordExtractor,
+    OpenAiSearchParser,
+)
 from app.core.config import get_settings
-
-
-class _VerifiedRecords:
-    """추출 기능만 있는 팀 개발용 구현에도 사실을 만들어 내지 않는 필터를 적용한다."""
-
-    def __init__(self, delegate: RecordExtractor) -> None:
-        self._delegate = delegate
-
-    def extract(self, text: str, context: RecordContext) -> RecordExtraction:
-        if local := local_answer(text, context):
-            return local.record
-        result = self._delegate.extract(text, context)
-        ground(result, text, context.pet_name, context.today, actual_foods=set())
-        return result
 
 
 @lru_cache
 def get_ai_services() -> AiServices:
     services = fake_ai_services()
     settings = get_settings()
-    if settings.openai_api_key:
-        key = settings.openai_api_key.get_secret_value()
+    has_ocr = local_ocr.is_available()
+    if has_ocr:
         services = replace(
             services,
-            record_extractor=GPTRecordExtractor(
-                key, intent_model=settings.intent_model, record_model=settings.record_model
-            ),
-            embedder=OpenAiEmbedder(
-                key, settings.embedding_model
-            ),
+            document_masker=local_ocr.LocalDocumentMasker(),
+            privacy_checker=local_ocr.LocalPrivacyChecker(),
+            medical_extractor=local_ocr.LocalMedicalExtractor(),
         )
-    elif not callable(getattr(services.record_extractor, "analyze", None)):
-        # 분류와 원문 검증을 함께 제공하는 구현은 자체 검증을 한 번만 거친다.
-        services = replace(services, record_extractor=_VerifiedRecords(services.record_extractor))
+    if settings.openai_api_key is None:
+        return services
+
+    key = settings.openai_api_key.get_secret_value()
+    client = OpenAiClient(key, settings.ai_model)
+    services = replace(
+        services,
+        # 일정, 사진 찾기, 다른 이름 확인까지 한 번에 뽑는다. 위험 음식은 규칙으로 한 번 더 본다.
+        record_extractor=FoodSafeRecords(OpenAiRecordExtractor(client)),
+        search_parser=OpenAiSearchParser(client),
+        photo_reviewer=OpenAiPhotoReviewer(client),
+        photo_grouper=OpenAiPhotoGrouper(client),
+        album_writer=OpenAiAlbumWriter(client),
+        embedder=OpenAiEmbedder(key, settings.embedding_model),
+    )
+    # 서버 안에서 개인정보를 검사할 수 없으면 진료 문서를 외부로 보내지 않는다.
+    if has_ocr:
+        services = replace(services, medical_extractor=OpenAiMedicalExtractor(client))
     return services
 
 

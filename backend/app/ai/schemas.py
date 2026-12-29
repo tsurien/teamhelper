@@ -10,10 +10,25 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.schemas import SearchConditions
+
 ActivityType = Literal["walk", "vet", "grooming", "other"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 Species = Literal["dog", "cat"]
 KnowledgeCategory = Literal["food", "disease"]
+ScheduleType = Literal[
+    "vet",
+    "medication",
+    "vaccination",
+    "grooming",
+    "hygiene",
+    "walk",
+    "exercise",
+    "care",
+    "training",
+    "outing",
+    "other",
+]
 
 
 # --- 기록 추출 ---
@@ -27,27 +42,46 @@ class RecordContext(BaseModel):
     species: Species
     # 되묻는 중이거나 이어서 물은 질문이 있으면 그 질문. 답인지 새 이야기인지 구분할 때 쓴다.
     open_question: str | None = None
+    # 이 대화에서 마지막으로 찾은 조건. "그중에 바다만"처럼 이어서 찾을 때 쓴다.
+    last_search: SearchConditions | None = None
 
 
-class ExtractedActivity(BaseModel):
+class _OwnRecord(BaseModel):
+    # 등록된 이름과 다르고 누구인지 알 수 없는 이름으로 말한 기록이면 그 이름. 저장하기 전에 확인한다.
+    other_name: str | None = None
+
+
+class ExtractedActivity(_OwnRecord):
     activity_type: ActivityType
     title: str = Field(max_length=60)
     description: str | None = None
     occurred_on: date | None = None  # 말하지 않았으면 None. 서버가 게시일로 채운다.
     time_of_day: TimeOfDay | None = None
     occurred_time: time | None = None
+    tags: list[str] = Field(default_factory=list)  # 글에 나온 장소·사물·상황
 
 
-class ExtractedHealthNote(BaseModel):
+class ExtractedHealthNote(_OwnRecord):
     note_type: Literal["symptom", "medication", "other"]
     content: str
     noted_on: date | None = None
 
 
-class ExtractedWeight(BaseModel):
+class ExtractedWeight(_OwnRecord):
     value: Decimal
     unit: Literal["kg", "g"] | None  # 단위를 말하지 않았으면 None. 추측하지 않고 되묻는다.
     measured_on: date | None = None
+
+
+class ExtractedSchedule(_OwnRecord):
+    """앞으로의 일정. 하루에 두 번이면 시각마다 나눠 2개로 준다."""
+
+    title: str = Field(max_length=60)
+    schedule_type: ScheduleType
+    starts_on: date | None = None  # 날짜도 반복도 말하지 않았으면 None. 서버가 되묻는다.
+    start_time: time | None = None
+    rrule: str | None = None  # RFC 5545. FREQ, INTERVAL, BYDAY, BYMONTHDAY만 쓴다.
+    ends_on: date | None = None
 
 
 class KnowledgeQuestion(BaseModel):
@@ -61,7 +95,18 @@ class RecordExtraction(BaseModel):
     health_notes: list[ExtractedHealthNote] = Field(default_factory=list)
     weight: ExtractedWeight | None = None
     question: KnowledgeQuestion | None = None
+    # question에 적은 것 말고도 먹었거나 먹은 것으로 의심되는 위험한 음식
+    more_eaten: list[str] = Field(default_factory=list)
+    schedules: list[ExtractedSchedule] = Field(default_factory=list)
+    # 남의 동물인 것이 분명한 이름이나 말("초코", "친구 강아지"). 그 기록은 위에 넣지 않는다.
+    others_pets: list[str] = Field(default_factory=list)
+    # 사진·기록 찾기. 이어서 찾는 말이면 이전 조건까지 합친 전체 조건을 준다.
+    search: SearchConditions | None = None
+    # 진단, 처방, 투약량을 정해 달라는 요청. 답하지 않고 병원에 묻도록 안내한다.
+    asks_medical_advice: bool = False
     answers_open_question: bool = False
+    # open_question이 날짜를 묻고 있을 때 답한 날짜
+    answer_date: date | None = None
 
 
 # --- 사진 검수와 그룹 나누기 ---
@@ -98,6 +143,18 @@ class PhotoGrouping(BaseModel):
     """그룹이 1개이고 uncertain이 False일 때만 확인 없이 저장할 수 있다."""
 
     groups: list[ProposedGroup] = Field(min_length=1)
+
+
+# --- 앨범 문구 ---
+
+
+class AlbumPageFacts(BaseModel):
+    """한 쪽에 넣을 저장된 기록. 문구는 여기에 있는 사실로만 쓴다."""
+
+    day: date
+    record: str | None = None  # 게시물 글
+    activity: str | None = None  # 활동 제목과 내용
+    comments: list[str] = Field(default_factory=list)  # 사진 설명
 
 
 # --- 진료 문서 ---

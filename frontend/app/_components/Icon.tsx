@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-/** 라운드 라인 아이콘 (stroke 1.75). 외부 의존성 없이 목업용으로 직접 그린 세트. */
+/** 라운드 라인 아이콘 (stroke 1.75). 외부 의존성 없이 직접 그린 세트. */
 const paths: Record<string, React.ReactNode> = {
   home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   chat: (

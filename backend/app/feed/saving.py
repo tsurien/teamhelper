@@ -17,6 +17,7 @@ from app.core.clock import KST
 from app.core.schemas import ActivityType
 from app.feed.models import FeedPost, FeedPostTag, Photo, UploadBatch
 from app.feed.proposal import Proposal
+from app.feed.service import add_ai_tags
 
 _TITLES: dict[ActivityType, str] = {
     "walk": "산책",
@@ -125,6 +126,7 @@ def save_groups(
     photo_posts: list[FeedPost] = []
 
     for group in groups:
+        spoken_tags: list[str] = []
         source = saver.date_source(group.activity_date)
         activity = by_key.get(group.activity_key) if group.activity_key else None
         if group.activity_type is None:
@@ -135,6 +137,7 @@ def save_groups(
             )
             if match:
                 spoken.remove(match)
+                spoken_tags = match.tags
             activity = saver.add_activity(
                 group.activity_type, group.activity_date, source, match, group.content
             )
@@ -145,6 +148,7 @@ def save_groups(
         session.add_all(
             FeedPostTag(post_id=post.id, tag=tag, origin="manual") for tag in group.tags
         )
+        add_ai_tags(session, post, [tag for tag in spoken_tags if tag not in group.tags])
         for position, photo in enumerate(group.photos, start=1):
             photo.post_id = post.id
             photo.position = position
@@ -160,7 +164,8 @@ def save_groups(
         day = item.occurred_on or saver.posted_at.astimezone(KST).date()
         source = "user" if item.occurred_on else "posting_default"
         activity = saver.add_activity(item.activity_type, day, source, item, None)
-        saver.add_post(item.description or item.title, day, source, activity)
+        post = saver.add_post(item.description or item.title, day, source, activity)
+        add_ai_tags(session, post, item.tags)
 
     batch.status = "completed"
     batch.completed_at = now

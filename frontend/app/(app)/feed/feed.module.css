@@ -19,16 +19,9 @@
 .tile:focus-visible {
   z-index: 1;
 }
-.photo {
-  width: 100%;
+.tile :global(.photo-thumb) {
   height: 100%;
-  min-height: 0;
-  object-fit: cover;
-}
-.photoFailed {
-  place-self: center;
-  padding: var(--space-3);
-  text-align: center;
+  border-radius: 0;
 }
 .note {
   display: -webkit-box;
@@ -90,9 +83,9 @@
   overflow: hidden;
   background: var(--color-surface-muted);
 }
-/* 상세에서는 사진이 잘리지 않게 전체를 보여준다 */
-.stage .photo {
-  object-fit: contain;
+.stage :global(.photo-thumb) {
+  height: 100%;
+  border-radius: 0;
 }
 .stageNote {
   align-self: center;

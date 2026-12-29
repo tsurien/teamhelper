@@ -2,9 +2,10 @@
 
 검수(reviewed)된 자료 중 같은 분류, 같은 종(또는 both)만 찾는다.
 대상 이름이나 다른 이름이 질문과 같으면 먼저 쓰고, 아니면 벡터 거리가 가까운 것만 쓴다.
+이름이 등록된 대상인데 그 종의 검수된 자료가 없으면, 비슷한 다른 대상의 자료로 대신 답하지 않는다.
 """
 
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.interfaces import Embedder
@@ -41,6 +42,8 @@ def search(
         .order_by(named.desc(), distance)
         .limit(_CANDIDATES)
     ).all()
+    if not any(row.named for row in rows) and _is_registered(session, query.category, named):
+        return []
 
     hits: list[KnowledgeHit] = []
     seen = set()
@@ -62,3 +65,9 @@ def search(
         if len(hits) == limit:
             break
     return hits
+
+
+def _is_registered(session: Session, category: str, named: ColumnElement[bool]) -> bool:
+    return bool(
+        session.scalar(select(exists().where(KnowledgeDocument.category == category, named)))
+    )

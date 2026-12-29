@@ -37,7 +37,6 @@ ERROR_CODES: dict[str, tuple[int, str]] = {
     "invalid_status": (409, "지금 상태에서는 할 수 없어요."),
     "album_in_progress": (409, "이미 만들고 있는 앨범이 있어요."),
     "weight_date_conflict": (409, "그 날짜에 다른 몸무게 기록이 있어요."),
-    "album_expired": (410, "앨범 보관 기간이 끝났어요."),
     "file_too_large": (413, "파일이 너무 커요."),
     "unsupported_file_type": (415, "지원하지 않는 파일 형식이에요."),
     "too_many_requests": (429, "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요."),

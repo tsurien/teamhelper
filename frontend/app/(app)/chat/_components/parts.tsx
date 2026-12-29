@@ -1,46 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { Mascot } from "../../../_components/ui";
-import { useSession } from "../../../_lib/session";
-import { fmtDate, postHref } from "../../../_mock/data";
-import { FeedPhoto } from "../../feed/_components/FeedPhoto";
-import { findPostId, type Card, type Message, type Ref } from "../_lib/chat";
-import { photoThumbnail } from "../_lib/photos";
-import { PhotoReview } from "./PhotoReview";
-import styles from "./photos.module.css";
-
-const fmtTime = (iso: string) =>
-  new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
-
-const badgeLabel: Record<string, string> = { posting_default: "게시일 기본값" };
-
-export function UserMessage({ time, photos, children }: { time?: string; photos?: React.ReactNode; children?: React.ReactNode }) {
-  return (
-    <div className="msg msg-user">
-      {time && <span className="msg-time">{fmtTime(time)}</span>}
-      <div>
-        {photos}
-        {children && <div className="bubble">{children}</div>}
-      </div>
-    </div>
-  );
-}
-
-function SentPhotos({ petId, ids }: { petId: string; ids: string[] }) {
-  return (
-    <div className={`${styles.strip} ${styles.sent}`} role="group" aria-label={`보낸 사진 ${ids.length}장`}>
-      {ids.map((id, i) => (
-        <span key={id}>
-          <FeedPhoto src={photoThumbnail(petId, id)} alt={`보낸 사진 ${i + 1}`} />
-        </span>
-      ))}
-    </div>
-  );
-}
+import { ErrorText, Mascot } from "../../../_components/ui";
+import { remove } from "../../../_lib/api";
+import { calendarHref, fmtDate, postHref } from "../../../_lib/format";
+import { usePet } from "../../../_lib/pet";
+import type { Card, Ref } from "../../../_lib/types";
+import { useAction } from "../../../_lib/useApi";
 
 export function AiMessage({ children }: { children: React.ReactNode }) {
   return (
@@ -51,43 +19,61 @@ export function AiMessage({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function MessageView({
-  message,
-  petId,
-  isLast,
-  onSettled,
-}: {
-  message: Message;
-  petId: string;
-  isLast: boolean;
-  onSettled: () => void;
-}) {
-  if (message.role === "user") {
-    const hasPhotos = message.photo_ids.length > 0;
+export function CardStatus({ state }: { state: "saved" | "draft" | "deleted" }) {
+  if (state === "saved")
     return (
-      <UserMessage time={message.created_at} photos={hasPhotos && <SentPhotos petId={petId} ids={message.photo_ids} />}>
-        {message.content || (!hasPhotos && <span className="muted">지운 사진이에요</span>)}
-      </UserMessage>
+      <span className="badge badge-saved">
+        <Icon name="check" size={12} /> 저장됨
+      </span>
     );
-  }
-  return (
-    <>
-      <AiMessage>{message.content}</AiMessage>
-      {message.cards.map((card, i) =>
-        card.kind === "saved" ? (
-          <SavedCard key={i} card={card} />
-        ) : card.kind === "photo_review" && card.photo_upload_id ? (
-          <PhotoReview key={i} petId={petId} uploadId={card.photo_upload_id} isLast={isLast} onSettled={onSettled} />
-        ) : (
-          // 제목은 말풍선에 이미 있으므로 덧붙일 내용이 있을 때만 카드를 보여준다
-          (card.body || card.details.length > 0) && <InfoCard key={i} card={card} />
-        ),
-      )}
-    </>
-  );
+  if (state === "draft")
+    return (
+      <span className="badge badge-proposal">
+        <Icon name="pencil" size={12} /> 초안
+      </span>
+    );
+  return <span className="badge">삭제됨</span>;
 }
 
-function Details({ card }: { card: Card }) {
+/** 저장한 기록을 보고 고치는 화면과, 카드에서 바로 지울 때 부르는 주소 */
+function linksOf(target: Ref): { href: string; label: string; path: string | null; deleted: string } | null {
+  switch (target.type) {
+    case "activity":
+      return {
+        href: target.date ? calendarHref({ id: target.id, date: target.date }) : "/calendar",
+        label: "캘린더에서 보기·수정",
+        path: `activities/${target.id}`,
+        deleted: "활동을 삭제했어요. 연결된 피드 게시물은 그대로 남아요.",
+      };
+    case "feed_post":
+      return {
+        href: postHref(target.id),
+        label: "피드에서 보기·수정",
+        path: `feed-posts/${target.id}?delete_activity=false`,
+        deleted: "게시물을 삭제했어요. 연결된 활동은 그대로 남아요.",
+      };
+    case "weight":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: `weights/${target.id}`, deleted: "몸무게를 삭제했어요." };
+    case "health_note":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: `health-notes/${target.id}`, deleted: "건강 메모를 삭제했어요." };
+    case "medical_visit":
+      return { href: "/health", label: "건강관리에서 보기·수정", path: null, deleted: "" }; // 활동도 지울지 물어야 해서 그 화면에서 지운다
+    case "schedule":
+      return {
+        href: target.date ? calendarHref({ id: target.id, date: target.date }) : "/calendar",
+        label: "캘린더에서 보기·수정",
+        path: `schedules/${target.id}`,
+        deleted: "일정과 예약된 알림을 삭제했어요.",
+      };
+    default:
+      return null;
+  }
+}
+
+const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+const badgeText: Record<string, string> = { posting_default: "게시일 기본값" };
+
+export function Details({ card }: { card: Card }) {
   if (card.details.length === 0) return null;
   return (
     <dl>
@@ -95,8 +81,8 @@ function Details({ card }: { card: Card }) {
         <div key={d.label} style={{ display: "contents" }}>
           <dt>{d.label}</dt>
           <dd style={{ gridColumn: "2 / -1" }}>
-            {/^\d{4}-\d{2}-\d{2}$/.test(d.value) ? fmtDate(d.value, true) : d.value}
-            {d.badge && <span className="badge">{badgeLabel[d.badge] ?? d.badge}</span>}
+            {isDay(d.value) ? fmtDate(d.value, true) : d.value}
+            {d.badge && <span className="badge">{badgeText[d.badge] ?? d.badge}</span>}
           </dd>
         </div>
       ))}
@@ -104,116 +90,64 @@ function Details({ card }: { card: Card }) {
   );
 }
 
-const plainCard = { borderStyle: "solid", borderColor: "var(--color-border)" };
+/**
+ * 자동 저장 결과 카드 (FR-020, FR-045). 일반 기록은 승인 버튼 없이 저장하고,
+ * 저장한 뒤 상세·수정·삭제로 갈 수 있게 한다.
+ */
+export function SavedCard({ card }: { card: Card }) {
+  const pet = usePet();
+  const [deleted, setDeleted] = useState(card.target_deleted);
+  const [asking, setAsking] = useState(false);
+  const { run, busy, error } = useAction();
+  const links = card.target && linksOf(card.target);
 
-function InfoCard({ card }: { card: Card }) {
   return (
-    <div className="proposal" style={plainCard} role={card.kind === "warning" ? "alert" : undefined}>
-      <strong className="row">
-        {card.kind === "warning" && <Icon name="alert" />}
-        {card.title}
-      </strong>
-      {card.body && <p className="small">{card.body}</p>}
-      <Details card={card} />
-    </div>
-  );
-}
-
-/** 자동 저장 결과. 저장한 기록을 보고 수정·삭제할 화면으로 연결한다 (FR-045) */
-function SavedCard({ card }: { card: Card }) {
-  return (
-    <div className={`proposal${card.target_deleted ? "" : " is-saved"}`} style={card.target_deleted ? plainCard : undefined}>
+    <div className={`proposal${deleted ? "" : " is-saved"}`} style={deleted ? { borderStyle: "solid", borderColor: "var(--color-border)" } : undefined}>
       <div className="row between">
         <strong>{card.title}</strong>
-        {card.target_deleted ? (
-          <span className="badge">삭제됨</span>
-        ) : (
-          <span className="badge badge-saved">
-            <Icon name="check" size={12} /> 저장됨
-          </span>
-        )}
+        <CardStatus state={deleted ? "deleted" : "saved"} />
       </div>
-      {card.target_deleted ? (
-        <p className="help">저장한 뒤 삭제한 기록이에요.</p>
+      {deleted ? (
+        <p className="help">{asking ? links?.deleted : "삭제한 기록이에요."}</p>
       ) : (
         <>
-          {card.body && <p className="small">{card.body}</p>}
           <Details card={card} />
-          {card.target && <RecordLink target={card.target} />}
+          {card.body && <p className="help">{card.body}</p>}
+          <ErrorText>{error}</ErrorText>
+          {links && (
+            <div className="row">
+              <Link href={links.href} className="btn btn-outline btn-sm">
+                {links.label}
+              </Link>
+              {links.path &&
+                (asking ? (
+                  <>
+                    <button
+                      className="btn btn-danger is-filled btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await remove(`/pets/${pet.id}/${links.path}`);
+                          setDeleted(true);
+                        })
+                      }
+                    >
+                      삭제하기
+                    </button>
+                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAsking(false)}>
+                      취소
+                    </button>
+                  </>
+                ) : (
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setAsking(true)}>
+                    삭제
+                  </button>
+                ))}
+            </div>
+          )}
         </>
       )}
-    </div>
-  );
-}
-
-function RecordLink({ target }: { target: Ref }) {
-  if (target.type === "activity") return <ActivityLink activity={target} />;
-  const link =
-    target.type === "feed_post"
-      ? { href: postHref(target.id), label: "피드에서 보기·수정·삭제" }
-      : ["weight", "health_note", "medical_visit"].includes(target.type)
-        ? { href: "/health", label: "건강관리에서 보기·수정·삭제" }
-        : null;
-  if (!link) return null;
-  return (
-    <div>
-      <Link href={link.href} className="btn btn-outline btn-sm">
-        {link.label}
-      </Link>
-    </div>
-  );
-}
-
-/** 활동은 연결된 게시물을 찾아 피드 상세로 보낸다. 게시물만 지웠다면 피드 목록을 연다 */
-function ActivityLink({ activity }: { activity: Ref }) {
-  const { me } = useSession();
-  const router = useRouter();
-  const [state, setState] = useState<"idle" | "opening" | "failed">("idle");
-
-  const open = async () => {
-    if (!me.pet_id) return;
-    setState("opening");
-    try {
-      const postId = await findPostId(me.pet_id, activity);
-      router.push(postId ? postHref(postId) : "/feed");
-    } catch {
-      setState("failed");
-    }
-  };
-
-  return (
-    <div className="stack" style={{ gap: "var(--space-1)", justifyItems: "start" }}>
-      <button className="btn btn-outline btn-sm" type="button" disabled={state === "opening"} onClick={open}>
-        피드에서 보기·수정·삭제
-      </button>
-      {state === "failed" && (
-        <p className="help is-error" role="alert">
-          기록을 열지 못했어요. 잠시 뒤 다시 눌러 주세요.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** 저장 실패 (FR-045). onEdit은 저장되지 않은 것이 확실할 때만 준다 */
-export function FailedCard({ reason, onRetry, onEdit }: { reason: string; onRetry: () => void; onEdit?: () => void }) {
-  return (
-    <div className="proposal" style={plainCard} role="alert">
-      <div className="row between">
-        <strong>기록을 저장하지 못했어요</strong>
-        <span className="badge">저장 실패</span>
-      </div>
-      <p className="help">{reason} 다시 시도해도 같은 기록이 두 번 저장되지 않아요.</p>
-      <div className="row">
-        <button className="btn btn-primary btn-sm" type="button" onClick={onRetry}>
-          다시 시도하기
-        </button>
-        {onEdit && (
-          <button className="btn btn-ghost btn-sm" type="button" onClick={onEdit}>
-            고쳐서 보내기
-          </button>
-        )}
-      </div>
     </div>
   );
 }

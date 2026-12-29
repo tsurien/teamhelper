@@ -1,20 +1,21 @@
-"""건강관리 API (API-043, 046, 049, 052~056, 095)."""
+"""건강관리 API (API-041~057, 095)."""
 
 import uuid
+from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.core.db import SessionDep
 from app.core.errors import ApiError, error_responses
 from app.core.idempotency import IdempotencyKeyHeader, hash_request, run_once
-from app.core.schemas import CursorDep, DateRangeDep, Page
+from app.core.schemas import CursorDep, DateRangeDep, Page, PastDate
 from app.core.security import CurrentUser, OwnedPet
 from app.core.storage import StorageDep
 from app.core.stub import example
 from app.feed.images import read_upload
-from app.health import documents, service, visits
+from app.health import documents, edits, report, service, visits
 from app.health.examples import (
     HEALTH_NOTES,
     MEDICAL_DOCUMENT,
@@ -24,14 +25,38 @@ from app.health.examples import (
 )
 from app.health.schemas import (
     HealthNote,
+    HealthNoteUpdate,
+    HealthProfile,
     MedicalApproval,
     MedicalDocument,
     MedicalVisit,
     MedicalVisitCreate,
+    MedicalVisitUpdate,
     Weight,
+    WeightUpdate,
 )
 
 router = APIRouter(prefix="/api/v1/pets/{pet_id}", tags=["health-records"])
+
+
+@router.get(
+    "/health-profile",
+    response_model=HealthProfile,
+    summary="건강 프로필 조회 (API-041)",
+    responses=error_responses(access="OWNER"),
+)
+def read_health_profile(pet: OwnedPet, session: SessionDep) -> HealthProfile:
+    return edits.read_profile(session, pet)
+
+
+@router.put(
+    "/health-profile",
+    response_model=HealthProfile,
+    summary="건강 프로필 저장 (API-042)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def save_health_profile(pet: OwnedPet, body: HealthProfile, session: SessionDep) -> HealthProfile:
+    return edits.save_profile(session, pet, body)
 
 
 @router.get(
@@ -44,6 +69,28 @@ def list_weights(pet: OwnedPet, period: DateRangeDep, session: SessionDep) -> Pa
     return service.list_weights(session, pet, period)
 
 
+@router.patch(
+    "/weights/{weight_id}",
+    response_model=Weight,
+    summary="몸무게 수정 (API-044)",
+    responses=error_responses("weight_date_conflict", access="OWNER", writes=True),
+)
+def update_weight(
+    pet: OwnedPet, weight_id: uuid.UUID, body: WeightUpdate, session: SessionDep
+) -> Weight:
+    return edits.update_weight(session, pet, weight_id, body)
+
+
+@router.delete(
+    "/weights/{weight_id}",
+    status_code=204,
+    summary="몸무게 삭제 (API-045)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def delete_weight(pet: OwnedPet, weight_id: uuid.UUID, session: SessionDep) -> None:
+    edits.delete_weight(session, pet, weight_id)
+
+
 @router.get(
     "/health-notes",
     response_model=Page[HealthNote],
@@ -52,6 +99,28 @@ def list_weights(pet: OwnedPet, period: DateRangeDep, session: SessionDep) -> Pa
 )
 def list_health_notes(pet: OwnedPet, page: CursorDep, session: SessionDep) -> Page[HealthNote]:
     return service.list_notes(session, pet, page)
+
+
+@router.patch(
+    "/health-notes/{note_id}",
+    response_model=HealthNote,
+    summary="건강 메모 수정 (API-047)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def update_health_note(
+    pet: OwnedPet, note_id: uuid.UUID, body: HealthNoteUpdate, session: SessionDep
+) -> HealthNote:
+    return edits.update_note(session, pet, note_id, body)
+
+
+@router.delete(
+    "/health-notes/{note_id}",
+    status_code=204,
+    summary="건강 메모 삭제 (API-048)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def delete_health_note(pet: OwnedPet, note_id: uuid.UUID, session: SessionDep) -> None:
+    edits.delete_note(session, pet, note_id)
 
 
 @router.get(
@@ -98,6 +167,59 @@ def create_medical_visit(
         request_hash,
         lambda tx: (201, documents.create_manual(tx, user, pet, body, storage)),
     ).to_response()
+
+
+@router.patch(
+    "/medical-visits/{visit_id}",
+    response_model=MedicalVisit,
+    summary="진료 기록 수정 (API-050)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def update_medical_visit(
+    pet: OwnedPet, visit_id: uuid.UUID, body: MedicalVisitUpdate, session: SessionDep
+) -> MedicalVisit:
+    return edits.update_visit(session, pet, visit_id, body)
+
+
+@router.delete(
+    "/medical-visits/{visit_id}",
+    status_code=204,
+    summary="진료 기록 삭제 (API-051)",
+    responses=error_responses("activity_delete_choice_required", access="OWNER", writes=True),
+)
+def delete_medical_visit(
+    pet: OwnedPet,
+    visit_id: uuid.UUID,
+    session: SessionDep,
+    delete_activity: Annotated[
+        bool | None, Query(description="연결된 병원 활동이 있으면 필수. 활동도 함께 지울지")
+    ] = None,
+) -> None:
+    edits.delete_visit(session, pet, visit_id, delete_activity)
+
+
+@router.get(
+    "/health-report",
+    response_class=Response,
+    summary="건강기록 PDF 만들기 (API-057)",
+    responses={
+        200: {"content": {"application/pdf": {}}, "description": "건강기록 PDF"},
+        **error_responses("no_health_records", access="OWNER"),
+    },
+)
+def download_health_report(
+    pet: OwnedPet,
+    session: SessionDep,
+    date_from: Annotated[date, Query(description="시작일")],
+    date_to: Annotated[PastDate, Query(description="종료일. 오늘까지")],
+) -> Response:
+    data = report.build(session, pet, date_from, date_to)
+    name = f"crumbie-health-{date_from:%Y%m%d}-{date_to:%Y%m%d}.pdf"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{name}"',
+        "Cache-Control": "no-store",
+    }
+    return Response(data, media_type="application/pdf", headers=headers)
 
 
 @router.post(

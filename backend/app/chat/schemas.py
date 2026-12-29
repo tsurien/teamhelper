@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from app.chat.examples import MESSAGE_CREATE
 from app.core.errors import field_error
-from app.core.schemas import Ref
+from app.core.schemas import Ref, SearchConditions
 
 ConversationState = Literal["idle", "awaiting_clarification"]
 InputSource = Literal["text", "voice"]
@@ -33,6 +33,27 @@ class Conversation(BaseModel):
     state: ConversationState
     last_message_at: datetime | None
     created_at: datetime
+
+
+class ConversationDetail(Conversation):
+    """대화 상세 (6.7)"""
+
+    search_conditions: SearchConditions | None
+    search_post_ids: list[uuid.UUID]
+
+
+class VoiceSession(BaseModel):
+    """음성 세션 (6.14)"""
+
+    client_secret: str
+    expires_at: datetime
+    model: Literal["gpt-live-transcribe"]
+
+
+class ActionPress(BaseModel):
+    """카드 버튼 응답 요청 (API-026)"""
+
+    action_id: Annotated[str, StringConstraints(min_length=1, max_length=50)]
 
 
 class CardDetail(BaseModel):

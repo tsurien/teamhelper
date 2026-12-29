@@ -2,8 +2,10 @@
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 
 import httpx
 import pytest
@@ -12,8 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.errors import AiUnavailableError
-from app.ai.extraction import GPTRecordExtractor
-from app.ai.provider import get_ai_services
+from app.ai.extraction import GPTRecordExtractor, local_answer
+from app.ai.extraction.facts import ground
+from app.ai.fakes import FakeRecordExtractor, fake_ai_services
+from app.ai.interfaces import AiServices, RecordExtractor
+from app.ai.openai_embedder import OpenAiEmbedder
+from app.ai.provider import get_ai_services as selected_ai_services
 from app.ai.schemas import RecordContext, RecordExtraction
 from app.core.config import get_settings
 from app.core.ids import uuid7
@@ -21,6 +27,33 @@ from app.feed.models import FeedPost
 from app.health.models import HealthNote, WeightMeasurement
 from app.main import app
 from tests.conftest import Member
+
+
+class _VerifiedRecords:
+    """추출 기능만 있는 구현에 사실을 만들어 내지 않는 필터를 씌운다."""
+
+    def __init__(self, delegate: RecordExtractor) -> None:
+        self._delegate = delegate
+
+    def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+        if local := local_answer(text, context):
+            return local.record
+        result = self._delegate.extract(text, context)
+        ground(result, text, context.pet_name, context.today, actual_foods=set())
+        return result
+
+
+@lru_cache
+def get_ai_services() -> AiServices:
+    """원문 대조 추출기(#48)를 따로 시험한다. 앱이 고르는 AI는 provider.py에 있다."""
+    services = fake_ai_services()
+    key = get_settings().openai_api_key
+    if key is None:
+        return replace(services, record_extractor=_VerifiedRecords(FakeRecordExtractor()))
+    secret = key.get_secret_value()
+    return replace(
+        services, record_extractor=GPTRecordExtractor(secret), embedder=OpenAiEmbedder(secret, "text-embedding-3-small")
+    )
 
 
 def _plan(*intents: str, tool: str = "extract_record") -> dict:
@@ -78,6 +111,7 @@ class _Wire:
 def wire(settings_env: pytest.MonkeyPatch) -> Iterator[_Wire]:
     mock = _Wire()
     old = app.dependency_overrides.copy()
+    app.dependency_overrides[selected_ai_services] = get_ai_services
     settings_env.setattr(httpx.HTTPTransport, "handle_request", lambda self, request: mock.send(request))
     settings_env.setenv("OPENAI_API_KEY", "offline-only")
     get_settings.cache_clear()
@@ -324,20 +358,6 @@ def _context() -> RecordContext:
     return RecordContext(today=date(2026, 12, 21), pet_name="나비", species="dog")
 
 
-def test_public_model_has_no_extra_schedule_fields(wire: _Wire) -> None:
-    wire.pending += [
-        _plan("activity", "schedule", "weight"),
-        _evidence(activities=_walk(), weight={"value": "4.6", "evidence": "몸무게 4.6kg"}),
-    ]
-    report = get_ai_services().record_extractor.analyze("산책했어. 몸무게 4.6kg. 내일 병원 예약", _context())
-    assert isinstance(report.record, RecordExtraction)
-    assert set(report.record.model_dump()) == {
-        "activities", "health_notes", "weight", "question", "answers_open_question"
-    }
-    assert len(report.record.activities) == 1 and report.record.weight.unit == "kg"
-    assert len(report.questions) == 1 and "일정" in report.questions[0]
-    assert len(wire.calls) == 2
-
 
 @pytest.mark.parametrize("text,expected", [
     ("친구 강아지가 병원에 갔어", []),
@@ -465,9 +485,6 @@ def test_retracted_visit_cannot_reach_a_feed_post(
     ("병원에 다녀왔어. 산책했어. 아니 산책은 안 했어", ["vet"]),
 ])
 def test_legacy_record_only_provider_does_not_invent_an_event(source: str, expected: list[str]) -> None:
-    from app.ai.fakes import FakeRecordExtractor
-    from app.ai.provider import _VerifiedRecords
-
     result = _VerifiedRecords(FakeRecordExtractor()).extract(source, _context())
     assert [row.activity_type for row in result.activities] == expected
 

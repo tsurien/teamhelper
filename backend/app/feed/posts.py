@@ -3,10 +3,11 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
+from app.activities.records import owned_activity
 from app.core.errors import ApiError, ErrorDetail
 from app.core.jobs import enqueue_file_delete
 from app.core.pagination import decode_cursor, encode_cursor
@@ -41,6 +42,22 @@ def list_feed(
         if has_more
         else None,
     )
+
+
+def list_months(session: Session, pet: Pet) -> list[schemas.FeedMonth]:
+    """기록이 있는 달만 최신순으로 준다."""
+    month = func.to_char(FeedPost.activity_date, "YYYY-MM").label("month")
+    rows = session.execute(
+        select(month, func.count(FeedPost.id.distinct()), func.count(Photo.id))
+        .outerjoin(Photo, Photo.post_id == FeedPost.id)
+        .where(FeedPost.pet_id == pet.id)
+        .group_by(month)
+        .order_by(month.desc())
+    )
+    return [
+        schemas.FeedMonth(month=name, post_count=post_count, photo_count=photo_count)
+        for name, post_count, photo_count in rows
+    ]
 
 
 def _owned_post(session: Session, pet: Pet, post_id: uuid.UUID, *, lock: bool = False) -> FeedPost:
@@ -127,6 +144,21 @@ def _is_still_used(session: Session, activity_id: uuid.UUID) -> bool:
         session.scalar(select(model.id).where(model.activity_id == activity_id).limit(1))
         for model in (FeedPost, MedicalVisit)
     )
+
+
+def link_activity(
+    session: Session, pet: Pet, post_id: uuid.UUID, activity_id: uuid.UUID
+) -> schemas.FeedPost:
+    """활동 횟수는 늘지 않고, 게시물의 활동일도 그대로 둔다."""
+    post = _owned_post(session, pet, post_id, lock=True)
+    post.activity_id = owned_activity(session, pet, activity_id).id
+    session.commit()
+    return post_views(session, [post])[0]
+
+
+def unlink_activity(session: Session, pet: Pet, post_id: uuid.UUID) -> None:
+    _owned_post(session, pet, post_id, lock=True).activity_id = None
+    session.commit()
 
 
 def photo_file_key(session: Session, pet: Pet, photo_id: uuid.UUID, *, thumbnail: bool) -> str:

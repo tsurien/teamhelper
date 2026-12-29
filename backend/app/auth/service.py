@@ -19,6 +19,7 @@ from app.pets.models import Pet
 
 ACCESS_LIFETIME = timedelta(minutes=15)
 SESSION_LIFETIME = timedelta(days=14)
+DEV_PREFIX = "dev:"
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,11 @@ def owns_identity(session: Session, user_id: uuid.UUID, profile: SocialProfile) 
 
 def provider_of(session: Session, user_id: uuid.UUID) -> str | None:
     return session.scalar(select(AuthIdentity.provider).where(AuthIdentity.user_id == user_id))
+
+
+def is_dev_member(session: Session, user_id: uuid.UUID) -> bool:
+    identity = session.scalars(select(AuthIdentity).where(AuthIdentity.user_id == user_id)).one()
+    return identity.provider_user_id.startswith(DEV_PREFIX)
 
 
 def read_me(session: Session, user: User) -> Me:

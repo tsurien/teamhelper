@@ -436,6 +436,29 @@ def test_spoken_date_is_used(member: Member, work: Callable[..., int]):
     assert post["activity"]["date"] == yesterday
 
 
+@pytest.mark.parametrize("count", [1, 5])
+@pytest.mark.parametrize("guess", [None, "other"])
+def test_photos_and_text_make_one_post(
+    count: int, guess: str | None, member: Member, work: Callable[..., int], db: Session
+):
+    """사진을 나눈 AI가 활동을 못 찾거나 다르게 봐도 게시물과 활동은 하나이다."""
+
+    class Unsure(FakePhotoGrouper):
+        def group(self, summaries: Sequence[PhotoSummary], text: str | None) -> PhotoGrouping:
+            grouping = super().group(summaries, text)
+            grouping.groups[0].activity_type = guess
+            grouping.groups[0].activity_key = "a1" if guess else None
+            return grouping
+
+    _send(member, [PARK] * count, "첫눈이 내려서 공원에 산책 데려왔어")
+    work(replace(fake_ai_services(), photo_grouper=Unsure()))
+    [post] = _feed(member)["items"]
+    assert (len(post["photos"]), post["content"]) == (count, "첫눈이 내려서 공원에 산책 데려왔어")
+    assert post["activity"] is not None
+    kinds = db.scalars(select(Activity.activity_type).where(Activity.pet_id == member.pet_id))
+    assert list(kinds) == ["walk"]
+
+
 def test_activity_without_photos_is_kept(member: Member, work: Callable[..., int], db: Session):
     """사진은 산책뿐이어도 글에서 말한 병원 방문을 잃어버리지 않는다."""
     _send(member, [PARK], "산책하고 병원 다녀왔어")

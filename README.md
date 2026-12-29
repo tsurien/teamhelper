@@ -25,17 +25,21 @@ docker-compose.yml                 - 로컬 통합 실행
 
 사전 준비: Docker Desktop (도커 없이 실행 시 Python 3.12+, Node.js 22+)
 
+이 폴더는 원래 Crumbie 폴더와 이름, 포트, DB를 따로 쓰므로 함께 켜도 된다.
+
 ### 1. Docker로 전체 실행 (권장)
 
-```bash
-docker compose up --build -d   # 빌드 후 백그라운드 실행
+```powershell
+docker compose up --build -d   # 처음에는 몇 분 걸린다. 테이블과 음식·질병 자료도 이때 만든다
 docker compose ps              # STATUS가 (healthy)인지 확인
-docker compose logs -f         # 로그 보기
-docker compose down            # 종료
+docker compose logs -f backend # 로그 보기
+docker compose down            # 종료 (기록은 남는다)
 ```
 
-- Backend: http://localhost:8100 (API 문서: http://localhost:8100/docs, 헬스체크: `/health`)
-- Frontend: http://localhost:3100 (헬스체크: `/api/health`)
+- 화면: http://localhost:3100
+- API 문서: http://localhost:8100/docs
+- 비밀값은 `.env`에 적는다. 항목은 `.env.example`에 있고, 바꾼 뒤에는 `docker compose up -d`를 다시 실행한다.
+- `.env`에 메일 계정이 없으면 메일을 보내지 않는다. 내용은 `docker compose exec backend sh -c "cat /home/appuser/storage/dev-mail/*"`로 본다.
 
 ### 2. 도커 없이 개별 실행 (개발용)
 

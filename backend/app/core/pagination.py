@@ -4,7 +4,7 @@ import base64
 import binascii
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from app.core.errors import ApiError, ErrorDetail
@@ -22,3 +22,11 @@ def decode_cursor[T](cursor: str, parse: Callable[[str], T]) -> tuple[T, uuid.UU
     except (binascii.Error, ValueError, TypeError, AttributeError) as exc:
         detail = ErrorDetail(field="cursor", reason="형식이 올바르지 않아요.")
         raise ApiError("validation_error", details=[detail]) from exc
+
+
+def split_page[R](
+    rows: Sequence[R], limit: int, position: Callable[[R], tuple[str, uuid.UUID]]
+) -> tuple[Sequence[R], str | None]:
+    """limit보다 1개 더 읽은 결과를 이번 페이지와 다음 위치로 나눈다."""
+    shown = rows[:limit]
+    return shown, encode_cursor(*position(shown[-1])) if len(rows) > limit else None

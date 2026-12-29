@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.core.errors import field_error
-from app.core.schemas import ActivityType, PastDate, Ref, Tags
+from app.core.schemas import ActivityType, PastDate, Ref, SearchConditions, Tags
 from app.feed.examples import CONFIRMATION, FEED_POST_UPDATE
 
 PostContent = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
@@ -109,3 +109,50 @@ class FeedPostUpdate(BaseModel):
         if "activity_date" in self.model_fields_set and self.activity_date is None:
             raise field_error("activity_date", "활동일은 비울 수 없어요.")
         return self
+
+
+class FeedMonth(BaseModel):
+    """월별 개수 (6.29)"""
+
+    month: str = Field(description="YYYY-MM")
+    post_count: int
+    photo_count: int
+
+
+class PhotoUpdate(BaseModel):
+    """사진 정보 수정 요청 (API-036). 보낸 필드만 바꾸며 null이면 지운다."""
+
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    taken_on: PastDate | None = None
+
+
+class FeedSearch(BaseModel):
+    """피드 검색 요청 (API-040). conditions를 보내면 AI를 부르지 않고 그대로 찾는다."""
+
+    query: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+    conditions: SearchConditions | None = None
+    limit: Annotated[int, Field(ge=1, le=100)] = 20
+    cursor: str | None = None
+
+    @model_validator(mode="after")
+    def _query_or_conditions(self) -> Self:
+        if self.query is None and self.conditions is None:
+            raise field_error("query", "찾을 내용을 입력해 주세요.")
+        return self
+
+
+class FeedSearchResult(BaseModel):
+    """피드 검색 결과 (6.41)"""
+
+    conditions: SearchConditions
+    items: list[FeedPost]
+    next_cursor: str | None
+
+
+class ActivityLink(BaseModel):
+    """활동 연결 요청 (API-038)"""
+
+    activity_id: uuid.UUID

@@ -5,9 +5,11 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from app.ai.schemas import (
+    AlbumPageFacts,
     MaskedDocumentImage,
     MaskingResult,
     MedicalExtraction,
@@ -19,6 +21,7 @@ from app.ai.schemas import (
     RecordContext,
     RecordExtraction,
 )
+from app.core.schemas import SearchConditions
 
 PHOTOS_PER_REVIEW = 2
 EMBEDDING_DIMENSIONS = 1536  # knowledge_chunks.embedding과 같아야 한다.
@@ -27,6 +30,12 @@ EMBEDDING_DIMENSIONS = 1536  # knowledge_chunks.embedding과 같아야 한다.
 class RecordExtractor(Protocol):
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
         """글에서 활동, 건강 메모, 몸무게, 질문을 나눠 뽑는다."""
+        ...
+
+
+class SearchParser(Protocol):
+    def parse(self, query: str, today: date) -> SearchConditions:
+        """ "작년 여름 바다 사진" 같은 문장을 검색 조건으로 바꾼다."""
         ...
 
 
@@ -60,6 +69,14 @@ class MedicalDocumentExtractor(Protocol):
         ...
 
 
+class AlbumWriter(Protocol):
+    def write(
+        self, pages: Sequence[AlbumPageFacts], pet_name: str, topic: str | None
+    ) -> list[str | None]:
+        """쪽마다 짧은 문구를 같은 순서로 준다. 기록에 없는 일을 만들지 않고, 쓸 것이 없으면 None."""
+        ...
+
+
 class Embedder(Protocol):
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """글마다 EMBEDDING_DIMENSIONS 길이의 벡터를 같은 순서로 준다.
@@ -72,9 +89,11 @@ class Embedder(Protocol):
 @dataclass(frozen=True)
 class AiServices:
     record_extractor: RecordExtractor
+    search_parser: SearchParser
     photo_reviewer: PhotoReviewer
     photo_grouper: PhotoGrouper
     document_masker: DocumentMasker
     privacy_checker: PrivacyChecker
     medical_extractor: MedicalDocumentExtractor
+    album_writer: AlbumWriter
     embedder: Embedder

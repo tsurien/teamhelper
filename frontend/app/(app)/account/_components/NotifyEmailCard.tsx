@@ -2,13 +2,26 @@
 
 import { useState } from "react";
 import { Icon } from "../../../_components/Icon";
-import { useMockState } from "../../../_components/MockState";
+import { ErrorText, LoadState } from "../../../_components/ui";
+import { sendJson } from "../../../_lib/api";
+import type { NotificationSettings } from "../../../_lib/types";
+import { useAction, useApi } from "../../../_lib/useApi";
 
-/** 알림용 이메일: 등록 → 수신 확인 → 발송·중지 (FR-007, FR-070, NFR-025) */
+/** 알림용 이메일: 등록 → 수신 확인 → 발송·중지 (FR-007, FR-070, NFR-025, API-010~013) */
 export function NotifyEmailCard() {
-  const { notifyEmail, setNotifyEmail } = useMockState();
+  const settings = useApi<NotificationSettings>("/me/notification-settings");
+  const { run, busy, error } = useAction();
   const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
+  const now = settings.data;
+
+  /** 같은 주소로 다시 부르면 확인 메일을 다시 보낸다 */
+  const register = (email: string) =>
+    run(async () => {
+      settings.setData(await sendJson<NotificationSettings>("PUT", "/me/notification-settings/email", { email }));
+      setEditing(false);
+      setMessage("확인 메일을 보냈어요. 메일의 링크를 누르면 등록이 끝나요.");
+    });
 
   return (
     <section className="card card-lg stack" id="notify-email">
@@ -21,28 +34,31 @@ export function NotifyEmailCard() {
         </div>
       )}
 
-      {editing || !notifyEmail ? (
+      <ErrorText>{error}</ErrorText>
+
+      {!now ? (
+        <LoadState error={settings.error} onRetry={settings.reload} />
+      ) : editing || !now.email ? (
         <form
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            setNotifyEmail({ address: String(new FormData(e.currentTarget).get("notify")), verified: false, enabled: false });
-            setEditing(false);
-            setMessage("확인 메일을 보냈어요. 메일의 링크를 누르면 등록이 끝나요.");
+            setMessage("");
+            void register(String(new FormData(e.currentTarget).get("notify")));
           }}
         >
           <div className="field">
             <label htmlFor="notify">알림 받을 이메일</label>
-            <input id="notify" name="notify" className="input" type="email" required placeholder="you@example.com" defaultValue={notifyEmail?.address} />
+            <input id="notify" name="notify" className="input" type="email" required placeholder="you@example.com" defaultValue={now.email ?? ""} />
             <span className="help">로그인한 계정의 이메일과 달라도 괜찮아요. 주소를 바꾸면 다시 확인해야 해요. 확인을 마쳐도 로그인이나 계정 찾기에는 쓰지 않아요.</span>
           </div>
           <div className="row" style={{ justifyContent: "flex-end" }}>
-            {notifyEmail && (
+            {now.email && (
               <button className="btn btn-ghost" type="button" onClick={() => setEditing(false)}>
                 취소
               </button>
             )}
-            <button className="btn btn-primary" type="submit">
+            <button className="btn btn-primary" type="submit" disabled={busy}>
               확인 메일 보내기
             </button>
           </div>
@@ -51,8 +67,8 @@ export function NotifyEmailCard() {
         <>
           <div className="row between">
             <div className="row">
-              <strong>{notifyEmail.address}</strong>
-              <span className={`badge${notifyEmail.verified ? " badge-saved" : ""}`}>{notifyEmail.verified ? "확인됨" : "확인 대기"}</span>
+              <strong>{now.email}</strong>
+              <span className={`badge${now.email_verified ? " badge-saved" : ""}`}>{now.email_verified ? "확인됨" : "확인 대기"}</span>
             </div>
             <button
               className="btn btn-outline btn-sm"
@@ -65,38 +81,34 @@ export function NotifyEmailCard() {
               주소 변경
             </button>
           </div>
-          {notifyEmail.verified ? (
+          {now.email_verified ? (
             <div className="row between" style={{ flexWrap: "nowrap" }}>
               <div>
                 <strong>이메일로도 알림 받기</strong>
-                <div className="muted small">{notifyEmail.enabled ? "앱 알림과 함께 이메일을 보내요." : "이메일 발송을 멈췄어요. 앱 안의 알림은 계속 받아요."}</div>
+                <div className="muted small">{now.email_enabled ? "앱 알림과 함께 이메일을 보내요." : "이메일 발송을 멈췄어요. 앱 안의 알림은 계속 받아요."}</div>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={notifyEmail.enabled}
+                aria-checked={now.email_enabled}
+                disabled={busy}
                 aria-label="이메일로도 알림 받기"
                 className="switch"
                 onClick={() => {
                   setMessage("");
-                  setNotifyEmail({ ...notifyEmail, enabled: !notifyEmail.enabled });
+                  void run(async () =>
+                    settings.setData(await sendJson<NotificationSettings>("PATCH", "/me/notification-settings", { email_enabled: !now.email_enabled })),
+                  );
                 }}
               />
             </div>
           ) : (
             <div className="row">
-              <button className="btn btn-secondary btn-sm" type="button" onClick={() => setMessage("확인 메일을 다시 보냈어요.")}>
+              <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => now.email && void register(now.email)}>
                 확인 메일 다시 보내기
               </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                onClick={() => {
-                  setNotifyEmail({ ...notifyEmail, verified: true, enabled: true });
-                  setMessage("이메일을 확인했어요. 이제 이메일로도 알려드려요.");
-                }}
-              >
-                메일 링크 누르기 <span className="badge">목업 확인용</span>
+              <button className="btn btn-ghost btn-sm" type="button" onClick={() => void settings.reload()}>
+                메일에서 확인했어요
               </button>
             </div>
           )}

@@ -5,16 +5,18 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.errors import AiUnavailableError
 from app.ai.fakes import FakeEmbedder, fake_ai_services
+from app.ai.food_safety import FoodSafeRecords
 from app.ai.provider import get_ai_services
-from app.chat.models import GuidanceEvent
+from app.ai.schemas import RecordContext, RecordExtraction
 from app.health.models import HealthNote
 from app.knowledge.models import KnowledgeChunk, KnowledgeDocument
+from app.knowledge.seed import seed
 from app.main import app
 from tests.conftest import Member
 
@@ -73,11 +75,6 @@ def _cards(reply: dict) -> list[dict]:
     return reply["assistant_message"]["cards"]
 
 
-def _events(db: Session, member: Member) -> list[GuidanceEvent]:
-    db.expire_all()
-    return list(db.scalars(select(GuidanceEvent).where(GuidanceEvent.pet_id == member.pet_id)))
-
-
 def _count(db: Session, model: type, member: Member) -> int:
     db.expire_all()
     return len(db.scalars(select(model).where(model.pet_id == member.pet_id)).all())
@@ -98,12 +95,6 @@ def test_question_gets_an_answer_with_sources_and_saves_no_record(member: Member
         }
     ]
     assert _count(db, HealthNote, member) == _count(db, Activity, member) == 0
-    [event] = _events(db, member)
-    assert (event.event_type, event.evidence_status, event.dedupe_key) == (
-        "food_answer",
-        "found",
-        None,
-    )
 
 
 def test_sources_are_kept_in_message_history(member: Member, db: Session):
@@ -121,7 +112,6 @@ def test_unreviewed_and_other_species_documents_are_not_used(member: Member, db:
     [card] = _cards(reply)
     assert card["kind"] == "answer" and "확인된 자료가 없어요" in card["title"]
     assert reply["assistant_message"]["sources"] == []
-    assert _events(db, member)[0].evidence_status == "not_found"
 
 
 def test_alias_and_close_vectors_are_found_but_far_ones_are_not(member: Member, db: Session):
@@ -133,7 +123,17 @@ def test_alias_and_close_vectors_are_found_but_far_ones_are_not(member: Member, 
     assert titles == ["[시험] 건포도 자료", "[시험] 청포도 주스 자료"]
 
 
-def test_eating_warns_once_per_day_and_keeps_the_record(member: Member, db: Session):
+@pytest.mark.parametrize("other", [{"reviewed": False}, {"species": "cat"}])
+def test_known_food_without_usable_document_is_not_answered_with_a_similar_one(
+    member: Member, db: Session, other: dict
+):
+    _add(db, "포도", **other)
+    _add(db, "청포도 주스", vector_text="포도")
+    reply = member.say(member.talk(), "포도 먹어도 돼?")
+    assert "확인된 자료가 없어요" in _cards(reply)[0]["title"]
+
+
+def test_eating_warns_every_time_and_keeps_the_record(member: Member, db: Session):
     _add(db, "초콜릿")
     talk = member.talk()
     first = member.say(talk, "초코가 초콜릿을 먹었어")
@@ -144,9 +144,27 @@ def test_eating_warns_once_per_day_and_keeps_the_record(member: Member, db: Sess
     assert _count(db, HealthNote, member) == 1
 
     again = member.say(talk, "초콜릿 먹었어")
-    assert [card["kind"] for card in _cards(again)] == ["saved", "notice"]
-    assert "동물병원" in _cards(again)[1]["body"]
-    assert [event.event_type for event in _events(db, member)] == ["food_warning"]
+    assert [card["kind"] for card in _cards(again)] == ["saved", "warning"]
+    assert again["assistant_message"]["sources"] == first["assistant_message"]["sources"]
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_rules_catch_dangerous_foods_the_ai_missed(member: Member, db: Session, broken: bool):
+    class Missed:
+        def extract(self, text: str, context: RecordContext) -> RecordExtraction:
+            if broken:
+                raise AiUnavailableError
+            return RecordExtraction()
+
+    app.dependency_overrides[get_ai_services] = lambda: replace(
+        fake_ai_services(), record_extractor=FoodSafeRecords(Missed())
+    )
+    try:
+        reply = member.say(member.talk(), "초코가 포도와 양파를 먹었어")
+    finally:
+        del app.dependency_overrides[get_ai_services]
+    warnings = [card["title"] for card in _cards(reply) if card["kind"] == "warning"]
+    assert len(warnings) == 2 and _count(db, HealthNote, member) == 2
 
 
 def test_search_failure_still_warns_and_saves_records(member: Member, db: Session):
@@ -166,4 +184,40 @@ def test_search_failure_still_warns_and_saves_records(member: Member, db: Sessio
     assert {card["kind"] for card in _cards(warned)} >= {"saved", "warning"}
     assert _count(db, Activity, member) == 1
     assert [card["kind"] for card in _cards(asked)] == ["notice"]
-    assert {event.evidence_status for event in _events(db, member)} == {"error"}
+
+
+def test_seed_data_answers_the_scenario_questions(member: Member, db: Session):
+    count = seed(db, _embedder, "fake")
+    assert seed(db, _embedder, "fake") == count
+    db.commit()
+    assert db.scalar(select(func.count()).select_from(KnowledgeDocument)) == count
+    assert db.scalar(select(func.count()).select_from(KnowledgeChunk)) == count
+    talk = member.talk()
+    for question, words in {
+        "포도 먹어도 돼?": "포도와 건포도는 강아지에게 위험한 음식이에요",
+        "사과 먹어도 돼?": "사과는 강아지가 먹어도 되는 과일이에요",
+        "강아지가 감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
+        "배는 조금 줘도 돼?": "배는 강아지에게 과육만",
+        "단감 먹어도 돼?": "감은 강아지에게 잘 익은 과육만",
+        "레몬 먹어도 돼?": "레몬과 라임은 강아지와 고양이 모두에게 주지 않는",
+        "기관지염이 뭐야?": "기관지염은 숨이 지나는",
+        "슬개골 탈구가 뭐야?": "슬개골 탈구는 무릎뼈가",
+    }.items():
+        [card] = _cards(member.say(talk, question))
+        assert card["body"].startswith(words)
+    # 근거가 부족한 자료는 넣어 두기만 하고 답에는 쓰지 않는다.
+    for question in ("유자 먹어도 돼?", "두부 먹어도 돼?"):
+        [card] = _cards(member.say(talk, question))
+        assert "확인된 자료가 없어요" in card["title"]
+
+
+def test_seed_names_are_unique_per_species(db: Session):
+    seed(db, _embedder, "fake")
+    names = [
+        (document.category, species, name)
+        for document in db.scalars(select(KnowledgeDocument))
+        for species in (("dog", "cat") if document.species == "both" else (document.species,))
+        for name in (document.subject, *document.aliases)
+    ]
+    assert len(names) == len(set(names))
+    db.rollback()

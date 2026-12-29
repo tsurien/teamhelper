@@ -1,4 +1,4 @@
-"""통합 피드·사진 API (API-032, 035, 083, 085~087, 092~094)."""
+"""통합 피드·사진 API (API-032~037, 083~087, 092~094)."""
 
 import uuid
 from typing import Annotated, Literal
@@ -6,17 +6,32 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
+from app.ai.provider import AiDep
+from app.core.clock import today_kst
 from app.core.db import SessionDep
 from app.core.errors import ApiError, error_responses
 from app.core.idempotency import IdempotencyKeyHeader, hash_request, run_once
-from app.core.schemas import CursorDep, DateRangeDep, Page, PastDate
+from app.core.schemas import CursorDep, CursorQuery, DateRangeDep, Page, PastDate
 from app.core.security import CurrentUser, OwnedPet
 from app.core.storage import StorageDep
 from app.core.stub import example
-from app.feed import posts, uploads
+from app.feed import photos, posts, uploads
 from app.feed.examples import FEED_POST, FEED_POSTS, PHOTO_UPLOAD
 from app.feed.images import read_upload
-from app.feed.schemas import FeedPost, FeedPostUpdate, PhotoConfirmation, PhotoUpload
+from app.feed.schemas import (
+    ActivityLink,
+    FeedMonth,
+    FeedPost,
+    FeedPostUpdate,
+    FeedSearch,
+    FeedSearchResult,
+    Photo,
+    PhotoConfirmation,
+    PhotoUpdate,
+    PhotoUpload,
+)
+from app.feed.search import search_posts
+from app.feed.views import post_views
 
 router = APIRouter(prefix="/api/v1/pets/{pet_id}", tags=["feed"])
 
@@ -137,6 +152,16 @@ def list_feed(
 
 
 @router.get(
+    "/feed/months",
+    response_model=Page[FeedMonth],
+    summary="피드 월별 개수 조회 (API-084)",
+    responses=error_responses(access="OWNER"),
+)
+def list_feed_months(pet: OwnedPet, session: SessionDep) -> Page[FeedMonth]:
+    return Page[FeedMonth](items=posts.list_months(session, pet), next_cursor=None)
+
+
+@router.get(
     "/feed-posts/{post_id}",
     response_model=FeedPost,
     summary="피드 게시물 조회 (API-085)",
@@ -179,6 +204,48 @@ def delete_feed_post(
 
 
 @router.get(
+    "/photos",
+    response_model=Page[Photo],
+    summary="사진 목록 조회 (API-033)",
+    responses=error_responses(access="OWNER"),
+)
+def list_photos(pet: OwnedPet, page: CursorDep, session: SessionDep) -> Page[Photo]:
+    return photos.list_photos(session, pet, page)
+
+
+@router.get(
+    "/photos/{photo_id}",
+    response_model=Photo,
+    summary="사진 상세 조회 (API-034)",
+    responses=error_responses(access="OWNER"),
+)
+def read_photo(pet: OwnedPet, photo_id: uuid.UUID, session: SessionDep) -> Photo:
+    return photos.read_photo(session, pet, photo_id)
+
+
+@router.patch(
+    "/photos/{photo_id}",
+    response_model=Photo,
+    summary="사진 정보 수정 (API-036)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def update_photo(
+    pet: OwnedPet, photo_id: uuid.UUID, body: PhotoUpdate, session: SessionDep
+) -> Photo:
+    return photos.update_photo(session, pet, photo_id, body)
+
+
+@router.delete(
+    "/photos/{photo_id}",
+    status_code=204,
+    summary="사진 삭제 (API-037)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def delete_photo(pet: OwnedPet, photo_id: uuid.UUID, session: SessionDep) -> None:
+    photos.delete_photo(session, pet, photo_id)
+
+
+@router.get(
     "/photos/{photo_id}/image",
     response_class=Response,
     summary="사진 파일 조회 (API-035)",
@@ -201,3 +268,44 @@ def read_photo_image(
         raise ApiError("not_found") from exc
     headers = {"Cache-Control": "private", "X-Content-Type-Options": "nosniff"}
     return Response(data, media_type="image/jpeg", headers=headers)
+
+
+@router.put(
+    "/feed-posts/{post_id}/activity",
+    response_model=FeedPost,
+    summary="게시물에 활동 연결 (API-038)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def link_activity(
+    pet: OwnedPet, post_id: uuid.UUID, body: ActivityLink, session: SessionDep
+) -> FeedPost:
+    return posts.link_activity(session, pet, post_id, body.activity_id)
+
+
+@router.delete(
+    "/feed-posts/{post_id}/activity",
+    status_code=204,
+    summary="게시물의 활동 연결 해제 (API-039)",
+    responses=error_responses(access="OWNER", writes=True),
+)
+def unlink_activity(pet: OwnedPet, post_id: uuid.UUID, session: SessionDep) -> None:
+    posts.unlink_activity(session, pet, post_id)
+
+
+@router.post(
+    "/feed-searches",
+    response_model=FeedSearchResult,
+    summary="피드 자연어 검색 (API-040)",
+    responses=error_responses("ai_unavailable", "ai_timeout", access="OWNER", writes=True),
+)
+def search_feed(
+    pet: OwnedPet, body: FeedSearch, session: SessionDep, ai: AiDep
+) -> FeedSearchResult:
+    conditions = body.conditions or ai.search_parser.parse(body.query or "", today_kst())
+    if conditions.is_empty and body.query:  # 해석하지 못한 말은 낱말 그대로 찾는다.
+        conditions.keywords = [body.query[:50]]
+    page = CursorQuery(limit=body.limit, cursor=body.cursor)
+    found, next_cursor = search_posts(session, pet.id, conditions, page)
+    return FeedSearchResult(
+        conditions=conditions, items=post_views(session, found), next_cursor=next_cursor
+    )

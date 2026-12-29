@@ -9,11 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
 from app.ai.interfaces import AiServices
-from app.albums.models import Album
 from app.auth.models import User
 from app.chat import schemas
 from app.chat.models import Conversation, Message, MessageAttachment
-from app.chat.recorder import Recorder
+from app.chat.recorder import Recorded, Recorder
 from app.chat.replies import add_reply
 from app.core.errors import ApiError
 from app.core.pagination import decode_cursor, encode_cursor
@@ -37,7 +36,6 @@ _CARD_TARGETS = {
     "medical_document": TempDocument,
     "schedule": Schedule,
     "occurrence": ScheduleOccurrence,
-    "album": Album,
 }
 
 
@@ -51,7 +49,7 @@ def create_conversation(session: Session, user: User) -> schemas.Conversation:
     return schemas.Conversation.model_validate(conversation, from_attributes=True)
 
 
-def _owned(
+def owned_conversation(
     session: Session, user: User, conversation_id: uuid.UUID, *, lock: bool = False
 ) -> Conversation:
     query = select(Conversation).where(
@@ -71,7 +69,7 @@ def _owned(
 def list_messages(
     session: Session, user: User, conversation_id: uuid.UUID, page: CursorQuery
 ) -> Page[schemas.Message]:
-    _owned(session, user, conversation_id)
+    owned_conversation(session, user, conversation_id)
     query = select(Message).where(Message.conversation_id == conversation_id)
     if page.cursor:
         position = decode_cursor(page.cursor, datetime.fromisoformat)
@@ -166,7 +164,7 @@ def send_message(
     ai: AiServices,
 ) -> schemas.ChatReply:
     """run_once 안에서 부른다. 실패하면 메시지와 기록이 모두 저장되지 않는다."""
-    conversation = _owned(session, user, conversation_id, lock=True)
+    conversation = owned_conversation(session, user, conversation_id, lock=True)
     now = datetime.now(UTC)
     _check_rate(session, user, now)
 
@@ -199,9 +197,24 @@ def send_message(
         batch=batch,
     ).record(ai)
 
+    return _reply(session, conversation, user_message, recorded, now)
+
+
+def _reply(
+    session: Session,
+    conversation: Conversation,
+    user_message: Message,
+    recorded: Recorded,
+    now: datetime,
+) -> schemas.ChatReply:
     user_message.intents = recorded.intents
     assistant_message = add_reply(
-        session, conversation, recorded.cards, after=now, sources=recorded.sources
+        session,
+        conversation,
+        recorded.cards,
+        after=now,
+        sources=recorded.sources,
+        pet_names=recorded.pet_names,
     )
 
     user_out, assistant_out = _to_schemas(session, [user_message, assistant_message])
@@ -210,3 +223,34 @@ def send_message(
         assistant_message=assistant_out,
         conversation_state=conversation.state,
     )
+
+
+def press_action(
+    session: Session, user: User, conversation_id: uuid.UUID, action_id: str, ai: AiServices
+) -> schemas.ChatReply:
+    """되묻는 카드의 버튼으로 답한다. 누른 버튼의 이름을 보호자의 말로 남긴다."""
+    conversation = owned_conversation(session, user, conversation_id, lock=True)
+    now = datetime.now(UTC)
+    _check_rate(session, user, now)
+    pending = conversation.pending_payload or {}
+    label = pending.get("actions", {}).get(action_id)
+    if conversation.state != "awaiting_clarification" or label is None:
+        raise ApiError("action_expired")
+    message = Message(
+        conversation_id=conversation.id,
+        role="user",
+        content=label,
+        input_source="text",
+        created_at=now,
+    )
+    session.add(message)
+    session.flush()
+    recorded = Recorder(
+        session,
+        user=user,
+        pet=session.get_one(Pet, conversation.pet_id),
+        conversation=conversation,
+        message=message,
+        now=now,
+    ).answer_with_button(action_id.partition(".")[0], ai)
+    return _reply(session, conversation, message, recorded, now)
