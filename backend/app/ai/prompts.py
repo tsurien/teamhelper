@@ -21,6 +21,8 @@ activities - things the pet ALREADY did.
   everyday moment worth keeping, such as sitting at the door or wagging the tail).
 - One real event is one activity even if several sentences describe it. "공원에서 뛰어다녔어. 집에 와서
   뻗었어" is one walk.
+- A said number of times is that many activities ("산책 2번 했어" -> two walks), up to 5. A total of events already in
+  topics ("오늘 총 두 번이야") adds nothing.
 - title: at most 60 characters, short noun phrase. description: only extra facts said, else null.
 - time_of_day / occurred_time only if said. occurred_time is HH:MM and only for a clock time (3시). tags: up to 5 short nouns said in the text (places, things).
 - Symptoms, medication and weight alone are not activities.
@@ -118,7 +120,11 @@ removes - numbers of topics the owner takes back: it did not happen, was a mista
 choices - only when an update or removal fits two or more topics equally well and neither the words nor turns tell
   which one (two walks today, "산책은 30분이었어"): all candidate numbers. Still put the update on the first one.
   Leave empty when it is clear, and usually the most recent topic is clear.
-confirms - when open_question is a yes/no question: true for yes, false for no, null when not answered.
+- More about a topic that is medicine (처방약이야, 한 번 먹인 거야) is an update of its detail, not a new dose.
+  더, 또, another time of day or another medicine is a new dose.
+- A lower total takes back the extra ones ("아 한 번이다" after two walks -> removes one of them).
+confirms - when open_question asks whether to delete something, a message that takes it for granted that it is gone
+  ("새 예약은 안 잡았어" after a cancellation) is true. Otherwise, when open_question is a yes/no question: true for yes, false for no, null when not answered.
   "응 한 40분?" is true. "아니 집 앞이야" is false.
 """.strip()
 

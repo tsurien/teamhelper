@@ -16,6 +16,7 @@ from app.activities.models import Activity
 from app.ai.fakes import FakePhotoReviewer, fake_ai_services
 from app.ai.provider import get_ai_services
 from app.ai.schemas import (
+    ExtractedHealthNote,
     ExtractedSchedule,
     PhotoInput,
     PhotoSummary,
@@ -27,7 +28,7 @@ from app.core.clock import today_kst
 from app.core.jobs import JobContext
 from app.core.storage import LocalStorage
 from app.feed.models import FeedPost
-from app.health.models import WeightMeasurement
+from app.health.models import HealthNote, WeightMeasurement
 from app.main import app
 from app.schedules.models import Schedule, ScheduleOccurrence
 from app.worker import run_pending
@@ -532,3 +533,92 @@ def test_a_plan_given_up_is_not_saved(
     use(record_extractor=Eager())
     _say(member, member.talk(), words)
     assert len(_rows(db, Schedule, member)) == count
+
+
+# --- 2라운드에서 놓친 것 (2026-12-30) ---
+
+
+class _Script:
+    """말마다 정해 둔 답을 준다. 없으면 가짜 AI가 읽는다."""
+
+    def __init__(self, **answers: RecordExtraction) -> None:
+        self.answers = answers
+
+    def extract(self, words: str, context: Any) -> RecordExtraction:
+        found = next((v for k, v in self.answers.items() if k in words.replace(" ", "")), None)
+        if found:
+            return found.model_copy(deep=True)
+        return fake_ai_services().record_extractor.extract(words, context)
+
+
+def test_date_and_time_answered_together(member: Member, db: Session, use: Callable[..., None]):
+    tomorrow = today_kst() + timedelta(days=1)
+    answer = [
+        SlotUpdate(topic=1, slot="date", value=tomorrow.isoformat()),
+        SlotUpdate(topic=1, slot="time", value="17:00"),
+    ]
+    use(record_extractor=_Script(내일오후5시=RecordExtraction(updates=answer)))
+    talk = member.talk()
+    _say(member, talk, "병원 예약해야 해")
+    assert _say(member, talk, "내일 오후 5시야") == ["병원 방문 일정을 저장했어요"]
+    [plan] = _rows(db, Schedule, member)
+    assert (plan.starts_on, plan.start_time) == (tomorrow, time(17))
+
+
+@pytest.mark.parametrize(
+    ("second", "count"),
+    [
+        ("처방받은 약 한 번!", 1),
+        ("한 번 투여한 거야", 1),
+        ("저녁에도 같은 약 한 번 더 줬어", 2),
+        ("저녁에 약 줬어", 2),
+        ("심장약 먹였어", 2),
+    ],
+)
+def test_more_about_a_dose_is_not_a_new_dose(
+    member: Member, db: Session, use: Callable[..., None], second: str, count: int
+):
+    note = ExtractedHealthNote(note_type="medication", content=second)
+    first = ExtractedHealthNote(note_type="medication", content="아침에 감기약 먹였어")
+    use(
+        record_extractor=_Script(
+            감기약=RecordExtraction(health_notes=[first]),
+            **{second.replace(" ", ""): RecordExtraction(health_notes=[note])},
+        )
+    )
+    talk = member.talk()
+    _say(member, talk, "아침에 감기약 먹였어")
+    _say(member, talk, second)
+    assert len(_rows(db, HealthNote, member)) == count
+
+
+def test_said_number_of_walks_is_counted(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "산책 2번 했어 오늘")
+    assert len(_rows(db, Activity, member)) == 2
+    other = member.talk()
+    _say(member, other, "아침에 산책했어")
+    _say(member, other, "오늘 산책 두 번 했어")
+    assert len(_rows(db, Activity, member)) == 3
+
+
+def test_removal_waits_while_talking_about_something_else(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "내일 3시 병원 예약")
+    _say(member, talk, "아 그거 취소됐어")
+    _say(member, talk, "오늘 너무 피곤하다")
+    _say(member, talk, "응")  # 무엇에 대한 답인지 모르므로 지우지 않는다.
+    assert len(_rows(db, Schedule, member)) == 1
+    assert _say(member, talk, "응 취소해줘") == ["지웠어요"]
+    assert _rows(db, Schedule, member) == []
+
+
+def test_taking_the_cancellation_for_granted_removes_it(
+    member: Member, db: Session, use: Callable[..., None]
+):
+    use(record_extractor=_Script(새예약은=RecordExtraction(confirms=True)))
+    talk = member.talk()
+    _say(member, talk, "내일 3시 병원 예약")
+    _say(member, talk, "아 그거 취소됐어")
+    assert _say(member, talk, "새 예약은 안 잡았어") == ["지웠어요"]
+    assert _rows(db, Schedule, member) == []

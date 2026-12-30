@@ -32,6 +32,7 @@ LIVE = timedelta(minutes=30)  # 잠정값
 LIVE_TURNS = 4
 _TURNS = 6
 _EARLIER = 5
+_NOTE_TITLES = {"symptom": "증상", "medication": "투약"}
 _DAY_PARTS = {"morning": "아침", "afternoon": "오후", "evening": "저녁"}
 _LABELS: dict[str, str] = {"duration": "시간", "place": "장소"}
 _VISITS = {"vet", "grooming", "vaccination"}
@@ -42,6 +43,7 @@ _NAMES = {
     "vet": "병원|진료|검진",
     "grooming": "미용",
     "vaccination": "접종|주사|백신",
+    "medication": "약|투약",
 }
 _POINTS_BACK = re.compile(r"아까|아깐|그때|저번|지난|방금|어제|그거|앞에")
 
@@ -81,7 +83,7 @@ class Live:
             return self.record.activity_type
         if isinstance(self.record, WeightMeasurement):
             return "weight"
-        return "schedule" if self.schedule else "symptom"
+        return "schedule" if self.schedule else self.record.note_type
 
     @property
     def key(self) -> str:
@@ -112,7 +114,7 @@ class Live:
         if isinstance(self.record, Activity):
             part = _DAY_PARTS.get(self.record.time_of_day or "")
             return f"{part} {self.record.title}" if part else self.record.title
-        return "몸무게" if isinstance(self.record, WeightMeasurement) else "증상"
+        return "몸무게" if isinstance(self.record, WeightMeasurement) else _NOTE_TITLES[self.kind]
 
     def as_topic(self, number: int) -> Topic:
         return Topic(
@@ -235,7 +237,7 @@ def find_topics(
         .join(Message, Message.id == HealthNote.source_message_id)
         .where(
             HealthNote.pet_id == pet.id,
-            HealthNote.note_type == "symptom",
+            HealthNote.note_type.in_(("symptom", "medication")),
             HealthNote.source_message_id != message.id,
             Message.conversation_id == conversation.id,
             Message.created_at >= since,

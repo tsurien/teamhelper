@@ -19,6 +19,7 @@ from app.activities.models import Activity
 from app.ai.interfaces import AiServices
 from app.ai.schemas import (
     ExtractedActivity,
+    ExtractedHealthNote,
     ExtractedSchedule,
     ExtractedWeight,
     KnowledgeQuestion,
@@ -78,7 +79,7 @@ _REMOVE_IT = re.compile(
     r"(?:(?:응|네|넵|예|어|ㅇㅇ)[\s,.!]*)?(?:지워|삭제해?|취소해?)(?:\s*(?:줘|주세요|요))?[\s.!]*"
 )
 _SEARCH_LIMIT = 20
-_PARKED = {"schedule", "weight"}  # 다른 이야기를 해도 잠시 답을 기다리는 질문
+_PARKED = {"schedule", "weight", "remove"}  # 다른 이야기를 해도 잠시 답을 기다리는 질문
 _PARK_TURNS = 3
 # 답을 듣고 나중에 저장하는 기록의 순번. 같은 글에서 이미 저장했거나 사진과 저장할 순번과 겹치지 않는다.
 _LATE_INDEX = 100
@@ -200,10 +201,13 @@ class Recorder:
         removing = pending if pending and pending["type"] == "remove" else None
         if removing and not self._batch:
             answer = self._message.content.strip()
-            if _YES.fullmatch(answer) or _REMOVE_IT.fullmatch(answer):
+            # 다른 이야기를 한 뒤의 "응"은 무엇에 대한 답인지 알 수 없어, 지우라고 말할 때만 지운다.
+            is_yes = _YES.fullmatch(answer) and not removing.get("parked")
+            if is_yes or _REMOVE_IT.fullmatch(answer):
                 self._remove(removing["fields"])
                 return self._result
             if _NO.fullmatch(answer):
+                self._pending_done = True
                 self._notice(*_KEPT)
                 return self._result
 
@@ -259,8 +263,10 @@ class Recorder:
             return self._result
         asked_date = pending if pending and pending["type"] == "schedule" else None
         question_text = follow_up["question"] if follow_up and target else None
-        if (asked_date and not asked_date.get("parked")) or visit or photo or removing or which:
+        if (asked_date and not asked_date.get("parked")) or visit or photo or which:
             question_text = pending["question"]
+        if removing and not removing.get("parked"):
+            question_text = removing["question"]
         self._topics = dialogue.find_topics(
             self._session, self._conversation, self._pet, self._message, self._now
         )
@@ -279,7 +285,7 @@ class Recorder:
                 else None,
             ),
         )
-        if removing and extraction.confirms:
+        if removing and extraction.confirms and not removing.get("parked"):
             self._remove(removing["fields"])
         if asked_date and len(self._topics) + 1 in extraction.removes:
             self._pending_done = True
@@ -293,7 +299,7 @@ class Recorder:
             and (day := self._answered_date(asked_date, extraction))
         ):
             self._pending_done = True
-            self._save_pending_schedule(asked_date, day)
+            self._save_pending_schedule(asked_date, day, self._answered_time(extraction))
             kinds = {fields["schedule_type"] for fields in asked_date["fields"]}
             extraction.schedules = [
                 item for item in extraction.schedules if item.schedule_type not in kinds
@@ -363,6 +369,7 @@ class Recorder:
         self._wait_for_answer("remove", {"keys": [live.key for live in lives]}, "answer", card)
 
     def _remove(self, fields: dict[str, Any]) -> None:
+        self._pending_done = True
         removed = [removal.remove(self._session, self._pet, key) for key in fields["keys"]]
         self._result.intents.append("follow_up_answer")
         self._notice("지웠어요" if any(removed) else "이미 지워진 기록이에요")
@@ -453,6 +460,14 @@ class Recorder:
                 return dialogue.parse_date(update.value)
         return extraction.answer_date
 
+    def _answered_time(self, extraction: RecordExtraction) -> str | None:
+        """ "내일 오후 5시야"처럼 날짜와 함께 답한 시각"""
+        number = len(self._topics) + 1
+        for update in extraction.updates:
+            if update.topic == number and update.slot == "time" and update.value:
+                return update.value
+        return None
+
     def _update_topics(self, extraction: RecordExtraction) -> bool:
         """앞에서 말한 기록의 칸을 채우거나 고친다. 모른다고만 했으면 True."""
         text, declined, touched = self._message.content, False, []
@@ -493,6 +508,10 @@ class Recorder:
             ]
             if "weight" in kinds:
                 extraction.weight = None
+            if "medication" in kinds:
+                extraction.health_notes = [
+                    note for note in extraction.health_notes if note.note_type != "medication"
+                ]
             if "symptom" in kinds and extraction.answers_open_question:
                 extraction.health_notes = []
         asked = Asked.read(self._conversation)
@@ -635,11 +654,12 @@ class Recorder:
             is_default_day=fields["is_default_day"],
         )
 
-    def _save_pending_schedule(self, pending: dict[str, Any], day: date) -> None:
+    def _save_pending_schedule(
+        self, pending: dict[str, Any], day: date, at: str | None = None
+    ) -> None:
         for fields in pending["fields"]:
-            self._save_schedule(
-                ExtractedSchedule.model_validate(fields).model_copy(update={"starts_on": day})
-            )
+            told = {"starts_on": day.isoformat()} | ({"start_time": at} if at else {})
+            self._save_schedule(ExtractedSchedule.model_validate(fields | told))
 
     # --- 먼저 물은 일정의 답 ---
 
@@ -1016,7 +1036,7 @@ class Recorder:
             if items:
                 self._result.intents.append("activity")
             return []
-        items = self._drop_repeated(items)
+        items = self._drop_repeated(self._repeat_as_said(items))
         photo_posts: list[FeedPost] = []
         if self._is_late and items:
             # 사진과 함께 보낸 글이면 새 게시물을 만들지 않고 그 사진에 연결한다.
@@ -1046,6 +1066,15 @@ class Recorder:
         if saved:
             self._result.intents.append("activity")
         return saved
+
+    def _repeat_as_said(self, items: list[ExtractedActivity]) -> list[ExtractedActivity]:
+        """ "산책 2번 했어"는 두 번으로 센다. 이미 하나씩 말해 둔 것을 합친 말("총 두 번")은 늘리지 않는다."""
+        if len(items) != 1:
+            return items
+        [item] = items
+        told = any(live.kind == item.activity_type and not live.is_earlier for live in self._topics)
+        count = 1 if told else recall.times_said(item.activity_type, self._message.content)
+        return [item.model_copy() for _ in range(count)]
 
     def _drop_repeated(self, items: list[ExtractedActivity]) -> list[ExtractedActivity]:
         """이 대화에서 방금 남긴 활동을 다시 말한 것이면 새로 저장하지 않는다."""
@@ -1083,6 +1112,13 @@ class Recorder:
             if self._is_future(item.noted_on):
                 self._notice("앞으로의 날짜로는 건강 메모를 저장할 수 없어요.")
                 continue
+            if same := self._same_dose(item):
+                same.content = f"{same.content}\n{item.content}"
+                self._session.flush()
+                self._result.intents.append("health_note")
+                self._result.saved.append("medication")
+                self._result.cards.append(cards.saved_note(same, False, updated=True))
+                continue
             note = health.add_note_from_message(
                 self._session,
                 user=self._user,
@@ -1098,6 +1134,17 @@ class Recorder:
             saved.append(note)
             self._result.saved.append(note.note_type)
         return saved
+
+    def _same_dose(self, item: ExtractedHealthNote) -> HealthNote | None:
+        """방금 남긴 투약을 더 설명한 말이면 그 기록을 준다. 한 번 먹인 약이 두 번으로 남지 않게 한다."""
+        if item.note_type != "medication":
+            return None
+        for live in self._topics:
+            if live.kind == "medication" and not live.is_earlier:
+                is_day = live.record.noted_on == (item.noted_on or self._today)
+                is_same = recall.is_same_dose(live.record.content, self._message.content)
+                return live.record if is_day and is_same else None
+        return None
 
     def _save_schedules(self, items: list[ExtractedSchedule]) -> None:
         # "보내려다 예약은 안 했어"를 "안 하셨군요"라고 답해 놓고 저장하지 않게 한다.

@@ -132,6 +132,37 @@ def only_duration(text: str) -> str | None:
     return found[0] if is_only else None
 
 
+_DOSE = re.compile(r"더|이제|방금|약도|도\s*(?:먹|줬|주|투여|챙)|\d+\s*시")
+_DAY_PART = re.compile(r"새벽|아침|점심|저녁|밤|오전|오후")
+_MEDICINE = re.compile(r"([가-힣]{2,}(?:약|제))")
+
+
+def is_same_dose(known: str, text: str) -> bool:
+    """방금 말한 투약을 더 설명하는 말이면 True ("처방받은 약 한 번!"). 다른 약이거나 또 먹였으면 False."""
+    if _AGAIN.search(text) or _DOSE.search(text):
+        return False
+    if not set(_DAY_PART.findall(text)) <= set(_DAY_PART.findall(known)):
+        return False
+    before, now = (set(_MEDICINE.findall(part)) - {"처방약"} for part in (known, text))
+    return not (before and now and before != now)
+
+
+_NUMBERS = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}
+_TIMES = {
+    kind: re.compile(rf"{name}(?:을|를|은|는)?\s*(\d|한|두|세|네|다섯)\s*번(?!\s*(?:째|더))")
+    for kind, name in (("walk", "산책"), ("vet", "병원"), ("grooming", "미용"))
+}
+
+
+def times_said(kind: str, text: str) -> int:
+    """ "산책 2번 했어"의 2. 말하지 않았으면 1."""
+    found = _TIMES[kind].search(text) if kind in _TIMES else None
+    if not found:
+        return 1
+    count = _NUMBERS.get(found[1]) or int(found[1])
+    return count if 1 <= count <= 5 else 1
+
+
 def says_again(text: str) -> bool:
     return bool(_AGAIN.search(text))
 
