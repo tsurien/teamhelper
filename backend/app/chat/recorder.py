@@ -26,7 +26,7 @@ from app.ai.schemas import (
     Topic,
 )
 from app.auth.models import NotificationSettings, User
-from app.chat import cards, dialogue, recall, tone
+from app.chat import cards, dialogue, recall, removal, tone
 from app.chat.dialogue import Asked, Live
 from app.chat.follow_up import ask_follow_up, open_question
 from app.chat.guidance import from_button, guide
@@ -48,7 +48,7 @@ from app.feed import uploads
 from app.feed.models import FeedPost, UploadBatch
 from app.feed.search import search_posts
 from app.health import service as health
-from app.health.models import HealthNote
+from app.health.models import HealthNote, WeightMeasurement
 from app.pets.models import Pet
 from app.schedules import service as schedules
 from app.schedules.models import Schedule, ScheduleOccurrence
@@ -73,11 +73,21 @@ _WENT = re.compile(
 _NOT_YET = re.compile(
     r"(?:(?:아니|아니요|아뇨)[\s,.!]*)?아직(?:이야|이에요|요|안\s*갔어요?)?[\s.!]*"
 )
+_REMOVE_IT = re.compile(
+    r"(?:(?:응|네|넵|예|어|ㅇㅇ)[\s,.!]*)?(?:지워|삭제해?|취소해?)(?:\s*(?:줘|주세요|요))?[\s.!]*"
+)
 _SEARCH_LIMIT = 20
 _PARKED = {"schedule", "weight"}  # 다른 이야기를 해도 잠시 답을 기다리는 질문
 _PARK_TURNS = 3
 # 답을 듣고 나중에 저장하는 기록의 순번. 같은 글에서 이미 저장했거나 사진과 저장할 순번과 겹치지 않는다.
 _LATE_INDEX = 100
+# 여러 개 가운데 하나를 고르는 말. 버튼 이름에 같은 말이 있는 것 하나를 고른다.
+_PICKS = re.compile(r"아침|오후|저녁|오늘|어제|산책|병원|미용|몸무게|접종")
+_DENIES = re.compile(r"안\s*했|착각|취소|잘못\s*말|없던\s*일|지워|삭제")
+_TAKES_BACK = re.compile(r"착각|취소(?:됐|했|해)|잘못\s*말|없던\s*일|지워\s*줘")
+_KEPT = ("알겠어요. 그대로 둘게요", None)
+_DROPPED = ("알겠어요. 남기지 않을게요", None)
+_CANNOT = ("그 내용으로는 고치지 못했어요", "기록에서 직접 수정할 수 있어요.")
 _FINE = ("괜찮아요! 생각나면 편하게 알려 주세요", None)
 _PHOTO_ONLY = ("그렇군요! 사진은 피드에 잘 담아 뒀어요", None)
 _LATER = ("알겠어요. 마치시면 편하게 알려 주세요.", None)
@@ -181,6 +191,25 @@ class Recorder:
                 self._notice(*_PHOTO_ONLY)
                 return self._result
 
+        removing = pending if pending and pending["type"] == "remove" else None
+        if removing and not self._batch:
+            answer = self._message.content.strip()
+            if _YES.fullmatch(answer) or _REMOVE_IT.fullmatch(answer):
+                self._remove(removing["fields"])
+                return self._result
+            if _NO.fullmatch(answer):
+                self._notice(*_KEPT)
+                return self._result
+
+        which = pending if pending and pending["type"] == "which" else None
+        if (
+            which
+            and not self._batch
+            and (number := self._picked(which["fields"], self._message.content)) is not None
+        ):
+            self._apply_choice(which["fields"], number)
+            return self._result
+
         asked_name = pending if pending and pending["type"] == "other_pet" else None
         if not self._batch:
             answer = self._message.content.strip()
@@ -224,7 +253,7 @@ class Recorder:
             return self._result
         asked_date = pending if pending and pending["type"] == "schedule" else None
         question_text = follow_up["question"] if follow_up and target else None
-        if (asked_date and not asked_date.get("parked")) or visit or photo:
+        if (asked_date and not asked_date.get("parked")) or visit or photo or removing or which:
             question_text = pending["question"]
         self._topics = dialogue.find_topics(
             self._session, self._conversation, self._pet, self._message, self._now
@@ -244,7 +273,19 @@ class Recorder:
                 else None,
             ),
         )
-        if asked_date and (day := self._answered_date(asked_date, extraction)):
+        if removing and extraction.confirms:
+            self._remove(removing["fields"])
+        if asked_date and len(self._topics) + 1 in extraction.removes:
+            self._pending_done = True
+            self._notice(*_DROPPED)
+        if self._ask_which(extraction):
+            return self._result
+        taken_back = self._topics_of(extraction.removes) or self._missed_removal(extraction)
+        if (
+            asked_date
+            and not self._pending_done
+            and (day := self._answered_date(asked_date, extraction))
+        ):
             self._pending_done = True
             self._save_pending_schedule(asked_date, day)
             kinds = {fields["schedule_type"] for fields in asked_date["fields"]}
@@ -254,12 +295,19 @@ class Recorder:
         if photo:
             self._answer_photo(photo["fields"], extraction)
         declined = self._update_topics(extraction)
-        if target and extraction.answers_open_question and not (self._changed or declined):
+        if (
+            target
+            and extraction.answers_open_question
+            and not (self._changed or declined or taken_back)
+            and not _DENIES.search(self._message.content)
+        ):
             self._answer_follow_up(target, follow_up["field"], extraction)
         self._add_missed_name(extraction)
         self._process(extraction, ai)
         if visit:
             self._link_visit(visit["fields"])
+        if taken_back:
+            self._ask_remove(taken_back)
         self._ask_about_changed()
         if not self._result.cards:
             if declined:
@@ -268,6 +316,113 @@ class Recorder:
                 self._result.is_talk = True
                 self._result.cards.append(tone.small_talk(self._message.content, self._pet.name))
         return self._result
+
+    # --- 취소와 고르기 ---
+
+    def _topics_of(self, numbers: list[int]) -> list[Live]:
+        """없는 번호와, 콕 집어 말하지 않은 지난 기록은 뺀다."""
+        text = self._message.content
+        found = [
+            self._topics[number - 1]
+            for number in dict.fromkeys(numbers)
+            if 1 <= number <= len(self._topics)
+        ]
+        return [live for live in found if dialogue.is_pointed_at(live, text)]
+
+    def _missed_removal(self, extraction: RecordExtraction) -> list[Live]:
+        """취소했다는 말을 AI가 놓쳐도 지운 척하지 않는다. 방금 이야기한 기록을 지울지 묻는다."""
+        text = self._message.content
+        has_more = extraction.activities or extraction.schedules or extraction.updates
+        if has_more or extraction.removes or not _TAKES_BACK.search(text):
+            return []
+        live = [live for live in self._topics if not live.is_earlier]
+        if "취소" in text:  # 취소하는 것은 일정이다. "친구 약속 취소됐어"로 산책을 지우지 않는다.
+            live = [item for item in live if item.schedule]
+        return live[:1]
+
+    def _ask_remove(self, lives: list[Live]) -> None:
+        """지우기 전에 한 번 확인한다. 다른 질문이 이미 있으면 그 질문 대신 묻는다."""
+        self._result.intents.append("follow_up_answer")
+        if self._conversation.state != "idle":
+            return
+        self._result.cards = [
+            card for card in self._result.cards if card.kind not in ("question", "follow_up")
+        ]
+        names = ", ".join(self._name_of(live) for live in lives)
+        has_photo = any(isinstance(live.record, Activity) for live in lives)
+        card = cards.ask_remove(
+            names, has_photo, self._actions(("yes", "네, 지워 주세요"), cancel="아니요, 둘게요")
+        )
+        self._wait_for_answer("remove", {"keys": [live.key for live in lives]}, "answer", card)
+
+    def _remove(self, fields: dict[str, Any]) -> None:
+        removed = [removal.remove(self._session, self._pet, key) for key in fields["keys"]]
+        self._result.intents.append("follow_up_answer")
+        self._notice("지웠어요" if any(removed) else "이미 지워진 기록이에요")
+
+    def _name_of(self, live: Live) -> str:
+        """ "오늘 아침 산책(40분)"처럼 다른 것과 구분되는 이름"""
+        slots = live.filled()
+        day = dialogue.parse_date(slots.get("date", ""))
+        near = {-1: "어제", 0: "오늘", 1: "내일"}.get((day - self._today).days) if day else None
+        when = near or (f"{day.month}월 {day.day}일" if day else "")
+        more = [slots.get("duration"), slots.get("place"), slots.get("time")]
+        if "weight" in slots:
+            more = [f"{slots['weight']}kg"]
+        known = " ".join(item for item in more if item and item != "말함")
+        return f"{when} {live.title}{f'({known})' if known else ''}".strip()
+
+    def _ask_which(self, extraction: RecordExtraction) -> bool:
+        """어느 기록을 말하는지 모르면 하나를 짐작하지 않고 고르게 한다."""
+        lives = self._topics_of(extraction.choices)
+        changes = [item for item in extraction.updates if item.topic in extraction.choices]
+        is_removal = bool(set(extraction.removes) & set(extraction.choices))
+        if len(lives) < 2 or not (is_removal or (changes and changes[0].value)):
+            return False
+        lives = lives[:3]
+        change = None if is_removal else changes[0]
+        if change and not dialogue.is_grounded(change.slot, change.value, self._message.content):
+            return False
+        labels = [self._name_of(live) for live in lives]
+        card = cards.ask_which(
+            self._actions(*((str(n), label) for n, label in enumerate(labels, start=1)))
+        )
+        fields = {
+            "keys": [live.key for live in lives],
+            "labels": labels,
+            "slot": change.slot if change else None,
+            "value": change.value if change else None,
+        }
+        self._wait_for_answer("which", fields, "answer", card)
+        return True
+
+    @staticmethod
+    def _picked(fields: dict[str, Any], text: str) -> int | None:
+        words = set(_PICKS.findall(text))
+        fits = [
+            n
+            for n, label in enumerate(fields["labels"])
+            if words and all(w in label for w in words)
+        ]
+        return fits[0] if len(fits) == 1 and len(text) <= 20 else None
+
+    def _apply_choice(self, fields: dict[str, Any], number: int) -> None:
+        key = fields["keys"][number]
+        self._topics = dialogue.find_topics(
+            self._session, self._conversation, self._pet, self._message, self._now
+        )
+        live = next((live for live in self._topics if live.key == key), None)
+        if live is None:
+            self._notice("이미 지워진 기록이에요")
+        elif fields["slot"] is None:
+            self._ask_remove([live])
+        elif dialogue.fill(self._session, live, fields["slot"], fields["value"], self._now):
+            self._changed.append(live)
+            self._result.saved.append("updated")
+            self._result.cards.append(self._updated_card(live))
+            self._ask_about_changed()
+        else:
+            self._notice(*_CANNOT)
 
     # --- 대화 상태 ---
 
@@ -326,6 +481,8 @@ class Recorder:
             extraction.schedules = [
                 item for item in extraction.schedules if item.schedule_type not in planned
             ]
+            if "weight" in kinds:
+                extraction.weight = None
             if "symptom" in kinds and extraction.answers_open_question:
                 extraction.health_notes = []
         asked = Asked.read(self._conversation)
@@ -340,6 +497,8 @@ class Recorder:
     def _updated_card(self, live: Live) -> Card:
         if live.schedule:
             return cards.updated_schedule(live.schedule, live.record)
+        if isinstance(live.record, WeightMeasurement):
+            return cards.updated_weight(live.record)
         if isinstance(live.record, HealthNote):
             return cards.saved_note(live.record, False, updated=True)
         return cards.saved_activity(live.record, updated=True)
@@ -616,6 +775,16 @@ class Recorder:
                 self._confirm_photo(pending["fields"])
             else:
                 self._notice(*_PHOTO_ONLY)
+        elif pending["type"] == "remove":
+            if choice == "yes":
+                self._remove(pending["fields"])
+            else:
+                self._notice(*_KEPT)
+        elif pending["type"] == "which":
+            if choice == "cancel":
+                self._notice(*_KEPT)
+            else:
+                self._apply_choice(pending["fields"], int(choice) - 1)
         elif pending["type"] == "check_in":
             if choice == "yes":
                 self._finish_schedule(pending["fields"])
@@ -770,7 +939,11 @@ class Recorder:
         self._save_schedules(extraction.schedules)
         # 질문은 한 번에 하나만 한다. 떠나보냈거나 다 나았다는 이야기에는 묻지 않는다.
         text = self._message.content
-        can_ask = can_ask and not tone.is_farewell(text) and not tone.is_recovered(text)
+        # 위험한 것을 먹었을 때는 병원 안내만 남긴다.
+        is_urgent = extraction.question is not None and extraction.question.ate
+        can_ask = (
+            can_ask and not is_urgent and not tone.is_farewell(text) and not tone.is_recovered(text)
+        )
         if can_ask and (
             question := ask_follow_up(
                 self._conversation, saved, notes, self._scheduled, now=self._now

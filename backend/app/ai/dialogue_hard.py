@@ -4,7 +4,7 @@ docker compose exec backend python -m app.ai.dialogue_hard          # 틀린 대
 docker compose exec backend python -m app.ai.dialogue_hard --all    # 모두 자세히
 
 dialogue_check와 같이 실제 서비스 코드를 쓰고, 끝나면 모두 되돌려 아무것도 남기지 않는다.
-아직 없는 기능(취소, 기록 묻기)도 넣었다. 틀리는 것이 정상이며, 무엇을 고칠지 정하는 데 쓴다.
+틀린 것을 보고 무엇을 고칠지 정하는 데 쓴다.
 """
 
 import sys
@@ -110,7 +110,7 @@ CASES: dict[str, list[tuple[list[str], Check]]] = {
         ),
         (
             ["산책하다가 포도 주워 먹은 것 같아"],
-            lambda s: s.walk() and "포도" in s.replies[-1] and "병원" in s.replies[-1],
+            lambda s: s.walk() and "병원에 연락" in s.replies[-1] and "얼마나" not in s.replies[-1],
         ),
         (["산책했어 근데 나 오늘 너무 우울하다"], lambda s: s.walk() and not s.notes),
     ],
@@ -135,11 +135,15 @@ CASES: dict[str, list[tuple[list[str], Check]]] = {
         (["오늘은 약 안 먹였어"], lambda s: not any("medication" == n.note_type for n in s.notes)),
     ],
     "취소하기": [
-        (["산책했어", "아 아니다 안 했어 착각했어"], lambda s: s.count("walk") == 0),
-        (["내일 3시 병원 예약했어", "아 그거 취소됐어"], lambda s: not s.plans),
+        (["산책했어", "아 아니다 안 했어 착각했어", "응"], lambda s: s.count("walk") == 0),
+        (["내일 3시 병원 예약했어", "아 그거 취소됐어", "응 지워줘"], lambda s: not s.plans),
         (["병원 예약해야 하는데", "아냐 됐어 안 가도 돼"], lambda s: not s.plans),
     ],
     "고치기": [
+        (
+            ["아침에 산책했어", "저녁에도 산책했어", "산책은 30분이었어"],
+            lambda s: "어느 기록" in s.replies[-1],
+        ),
         (["몸무게 4.2kg", "아 4.5야"], lambda s: s.kg() == ["4.5"]),
         (["내일 오후 3시 병원", "그거 4시로 바꿔줘"], lambda s: s.plan("vet", 1, "16:00")),
         (["내일 오후 3시 병원", "하루 미뤄졌어"], lambda s: s.plan("vet", 2, "15:00")),

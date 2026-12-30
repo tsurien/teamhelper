@@ -364,6 +364,20 @@ def find_updates(text: str, context: RecordContext) -> list[SlotUpdate]:
         at = times[-1]
         hour = at.hour + 12 if at.hour < 8 else at.hour
         add(plan, "time", f"{hour:02}:{at.minute:02}")
+    weight = next((t for t in live if t.kind == "weight"), None)
+    if weight and (value := re.fullmatch(r"아\s*(\d+(?:\.\d+)?)(?:야|이야|kg)?", text.strip())):
+        add(weight, "weight", value[1])
     if undated and (day := find_date(text, context.today, future=True)):
         add(undated, "date", day.isoformat())
     return found
+
+
+_TAKES_BACK = re.compile(r"착각|취소(?:됐|해|할)|안\s*가도|지워\s*줘|없던\s*일")
+
+
+def find_removes(text: str, context: RecordContext) -> list[int]:
+    if not _TAKES_BACK.search(text) or re.search(r"예약했", text):
+        return []
+    undated = [topic for topic in context.topics if topic.kind == "undated_schedule"]
+    live = undated or [topic for topic in context.topics if not topic.earlier]
+    return [live[0].number] if live else []

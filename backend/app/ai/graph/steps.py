@@ -24,6 +24,8 @@ class Plan(BaseModel):
     answers_open_question: bool
     answer_date: date | None
     updates: list[SlotUpdate]
+    removes: list[int]
+    choices: list[int]
     confirms: bool | None
 
 
@@ -60,7 +62,7 @@ branches - every specialist that is needed. Several can be needed for one messag
 - search: wants to find old photos or posts.
 - When unsure between including and leaving out a specialist, include it.
 - Empty for a greeting, thanks, an unrelated message, something that did not happen, or a message that only
-  answers open_question or only updates topics.
+  answers open_question, only updates topics or only takes something back.
 {prompts.DIALOGUE}
 {prompts.OWNERS}
 Here you only fill others_pets. The specialists fill other_name.

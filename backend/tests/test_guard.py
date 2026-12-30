@@ -127,6 +127,8 @@ class _Spy:
                 answer_date=None,
                 updates=[],
                 confirms=None,
+                removes=[],
+                choices=[],
             )
         return answer.model_construct(
             activities=[],

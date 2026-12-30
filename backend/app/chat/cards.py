@@ -10,7 +10,7 @@ from app.chat.pet_names import NameStatus
 from app.chat.schemas import Card, CardAction, CardDetail, CardKind
 from app.core.clock import KST
 from app.core.schemas import Ref, SearchConditions
-from app.health.models import HealthNote
+from app.health.models import HealthNote, WeightMeasurement
 from app.health.service import SavedWeight
 from app.knowledge import topics
 from app.schedules.models import Schedule, ScheduleOccurrence
@@ -137,6 +137,31 @@ def saved_weight(saved: SavedWeight, is_default_day: bool) -> Card:
             _day("측정일", row.measured_on, is_default_day),
         ],
     )
+
+
+def updated_weight(row: WeightMeasurement) -> Card:
+    return _card(
+        "saved",
+        "몸무게를 고쳤어요",
+        target=Ref(type="weight", id=row.id, date=row.measured_on),
+        details=[
+            _text("몸무게", format_kg(row.weight_kg)),
+            _text("측정일", row.measured_on.isoformat()),
+        ],
+    )
+
+
+def ask_remove(names: str, has_activity: bool, actions: list[CardAction]) -> Card:
+    return _card(
+        "question",
+        f"{names} 기록을 지울까요?",
+        body="함께 올린 사진은 피드에 그대로 남아요." if has_activity else None,
+        actions=actions,
+    )
+
+
+def ask_which(actions: list[CardAction]) -> Card:
+    return _card("question", "어느 기록을 말씀하시는 거예요?", actions=actions)
 
 
 def saved_schedule(

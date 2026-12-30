@@ -48,7 +48,9 @@ OWNERS = """
 Whose record: the owner has one registered pet, called pet_name.
 - others_pets: when the text itself makes clear that an animal belongs to someone else (친구 강아지 초코,
   옆집 고양이), put its name, or the words used if it has no name, here. Extract NO activity, health_note,
-  weight or schedule about that animal.
+  weight or schedule about that animal. But when the owner was there with the registered pet (친구네 초코랑
+  산책했어), the walk itself belongs to the registered pet: extract it, and leave out only what is said about the
+  other animal (초코는 5kg래).
 - other_name (on each record): when a record is about an animal called by a clearly different name and the
   text does not say whose it is, still extract it and put that name here. pet_name 트러플, "초코 오늘
   산책했고 4.5kg" -> other_name 초코 on both records. Particles do not matter: "초코랑 공원에 놀러왔어",
@@ -91,6 +93,9 @@ turns - the conversation just before this message, oldest first. Use it only to 
   refers to. Never extract records from turns.
 topics - records already saved that the conversation may still be about.
 updates - fill or correct a detail of one of the topics. Give its number, the slot and the new value.
+Read every message in this order. Words used by an earlier step are not used again by a later one:
+  1. takes something back -> removes  2. fixes or fills a detail -> updates  3. answers open_question
+  4. tells something new (done or planned) -> records and schedules  5. asks something -> question or search.
 - Read short answers with open_question and turns: "40분", "3시", "보라매공원", "아니 30분이었어", "그거 어제야".
 - One message can update several topics: "3시. 아까 공원은 보라매공원" -> time of the schedule and place of the walk.
 - duration as said (40분, 1시간 반). place is the short place name as said. date is YYYY-MM-DD, time is HH:MM.
@@ -100,6 +105,16 @@ updates - fill or correct a detail of one of the topics. Give its number, the sl
 - A topic with earlier true is updated only when the message clearly points to it (아까 산책, 내일 병원).
 - 또, 다시, 한 번 더 mean a new event, not an update.
 - Whatever is in updates must not come out again as a new activity, schedule or health_note.
+- weight slot: the number only ("아 4.5야" after "몸무게 4.2kg" -> 4.5).
+- 거기서, 그때, 그날 point at a topic. A new weight, symptom or detail told that way has the date of that topic.
+- A weight said about a hospital visit ("거기서 4.5kg 나왔대") is always a weight, never the detail of the visit.
+- "하루 미뤄졌어" moves the date of the schedule: give the new date, counted from the topic's date.
+removes - numbers of topics the owner takes back: it did not happen, was a mistake, was cancelled or should be
+  deleted ("아니다 안 했어 착각했어", "그거 취소됐어", "됐어 안 가도 돼"). Put nothing about it in updates.
+  Changing a detail ("4시로 바꿔줘", "아니 30분") is not taking back.
+choices - only when an update or removal fits two or more topics equally well and neither the words nor turns tell
+  which one (two walks today, "산책은 30분이었어"): all candidate numbers. Still put the update on the first one.
+  Leave empty when it is clear, and usually the most recent topic is clear.
 confirms - when open_question is a yes/no question: true for yes, false for no, null when not answered.
   "응 한 40분?" is true. "아니 집 앞이야" is false.
 """.strip()

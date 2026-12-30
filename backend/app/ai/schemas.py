@@ -53,7 +53,7 @@ _MAX_ITEMS = 10
 _MAX_SUBJECT = 30
 
 
-SlotName = Literal["duration", "place", "date", "time", "detail", "since"]
+SlotName = Literal["duration", "place", "date", "time", "detail", "since", "weight"]
 
 
 class Topic(BaseModel):
@@ -152,6 +152,8 @@ class RecordExtraction(BaseModel):
     # open_question이 날짜를 묻고 있을 때 답한 날짜
     answer_date: date | None = None
     updates: list[SlotUpdate] = Field(default_factory=list)
+    removes: list[int] = Field(default_factory=list)  # 없던 일로 해 달라고 한 topics의 번호
+    choices: list[int] = Field(default_factory=list)  # 어느 것인지 알 수 없을 때 후보의 번호
     confirms: bool | None = None  # open_question에 그렇다고 했는지, 아니라고 했는지
 
     @model_validator(mode="after")

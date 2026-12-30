@@ -133,6 +133,12 @@ class FakeRecordExtractor:
     def extract(self, text: str, context: RecordContext) -> RecordExtraction:
         result = self._extract(text, context)
         result.updates = rules.find_updates(text, context)
+        if removes := rules.find_removes(text, context):
+            return RecordExtraction(removes=removes)
+        walks = [t.number for t in context.topics if t.kind == "walk" and not t.earlier]
+        parts = re.search(r"아침|저녁|오후", text)
+        if result.updates and len(walks) > 1 and text.startswith("산책은") and not parts:
+            result.choices = walks
         if context.open_question and (match := re.match(r"\s*(응|네|넵|예|맞아|아니)", text)):
             result.confirms = match[1] != "아니"
         return result

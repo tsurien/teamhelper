@@ -12,6 +12,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -22,7 +23,7 @@ from app.ai.schemas import SlotName, Topic
 from app.chat import recall
 from app.chat.models import Conversation, Message
 from app.feed.models import FeedPost
-from app.health.models import HealthNote
+from app.health.models import HealthNote, WeightMeasurement
 from app.pets.models import Pet
 from app.schedules.models import Schedule, ScheduleOccurrence
 from app.schedules.service import remind_at_for
@@ -31,6 +32,7 @@ LIVE = timedelta(minutes=30)  # 잠정값
 LIVE_TURNS = 4
 _TURNS = 6
 _EARLIER = 5
+_DAY_PARTS = {"morning": "아침", "afternoon": "오후", "evening": "저녁"}
 _LABELS: dict[str, str] = {"duration": "시간", "place": "장소"}
 _VISITS = {"vet", "grooming", "vaccination"}
 _SINCE = re.compile(r"부터|처음|(\d+|며)\s*일째")
@@ -69,7 +71,7 @@ class Asked:
 class Live:
     """칸을 채울 수 있는 저장된 기록 하나."""
 
-    record: Activity | HealthNote | ScheduleOccurrence
+    record: Activity | HealthNote | ScheduleOccurrence | WeightMeasurement
     schedule: Schedule | None = None
     is_earlier: bool = False
 
@@ -77,6 +79,8 @@ class Live:
     def kind(self) -> str:
         if isinstance(self.record, Activity):
             return self.record.activity_type
+        if isinstance(self.record, WeightMeasurement):
+            return "weight"
         return "schedule" if self.schedule else "symptom"
 
     @property
@@ -88,6 +92,11 @@ class Live:
             return _activity_slots(self.record)
         if isinstance(self.record, HealthNote):
             return {"detail": self.record.content[:80], "date": self.record.noted_on.isoformat()}
+        if isinstance(self.record, WeightMeasurement):
+            return {
+                "weight": f"{self.record.weight_kg.normalize():f}",
+                "date": self.record.measured_on.isoformat(),
+            }
         found = {"date": self.record.occurs_on.isoformat()}
         if self.record.start_time:
             found["time"] = self.record.start_time.strftime("%H:%M")
@@ -96,20 +105,33 @@ class Live:
     def missing(self) -> list[SlotName]:
         return missing_slots(self.schedule or self.record)
 
+    @property
+    def title(self) -> str:
+        if self.schedule:
+            return self.schedule.title
+        if isinstance(self.record, Activity):
+            part = _DAY_PARTS.get(self.record.time_of_day or "")
+            return f"{part} {self.record.title}" if part else self.record.title
+        return "몸무게" if isinstance(self.record, WeightMeasurement) else "증상"
+
     def as_topic(self, number: int) -> Topic:
-        title = self.schedule.title if self.schedule else getattr(self.record, "title", "증상")
         return Topic(
             number=number,
             kind=self.kind,
-            title=title,
+            title=self.title,
             filled=self.filled(),
             missing=self.missing(),
             earlier=self.is_earlier,
         )
 
 
-def key_of(record: Activity | HealthNote | Schedule) -> str:
-    kind = {Activity: "activity", HealthNote: "health_note", Schedule: "schedule"}[type(record)]
+def key_of(record: Activity | HealthNote | Schedule | WeightMeasurement) -> str:
+    kind = {
+        Activity: "activity",
+        HealthNote: "health_note",
+        Schedule: "schedule",
+        WeightMeasurement: "weight",
+    }[type(record)]
     return f"{kind}:{record.id}"
 
 
@@ -150,6 +172,8 @@ def missing_slots(record: Activity | HealthNote | Schedule) -> list[SlotName]:
     if isinstance(record, Schedule):
         is_open = record.schedule_type in _VISITS and record.start_time is None and not record.rrule
         return ["time"] if is_open else []
+    if isinstance(record, WeightMeasurement):
+        return []
     if isinstance(record, HealthNote):
         is_open = record.note_type == "symptom" and not _SINCE.search(record.content)
         return ["since"] if is_open else []
@@ -231,6 +255,16 @@ def find_topics(
     ):
         add(Live(row, schedule), in_talk(talk, at))
 
+    # 몸무게는 하루에 하나라 어느 말에서 왔는지 남지 않는다. 방금 저장한 것만 고칠 수 있게 한다.
+    for weight in session.scalars(
+        select(WeightMeasurement).where(
+            WeightMeasurement.pet_id == pet.id,
+            WeightMeasurement.source == "chat",
+            WeightMeasurement.updated_at >= since,
+        )
+    ):
+        add(Live(weight), weight.updated_at)
+
     rows.sort(key=lambda pair: pair[0], reverse=True)
     live = [item for _, item in rows if not item.is_earlier]
     return live + [item for _, item in rows if item.is_earlier][:_EARLIER]
@@ -289,6 +323,8 @@ def fill(session: Session, live: Live, slot: str, value: str, now: datetime) -> 
     record = live.record
     if isinstance(record, Activity):
         done = _fill_activity(session, record, slot, value, recall.day_of(now))
+    elif isinstance(record, WeightMeasurement):
+        done = _fill_weight(record, slot, value)
     elif isinstance(record, HealthNote):
         done = _fill_note(record, slot, value, recall.day_of(now))
     else:
@@ -324,6 +360,14 @@ def _fill_activity(session: Session, row: Activity, slot: str, value: str, today
         row.description = f"{row.description}\n{value}" if row.description else value
     else:
         return False
+    return True
+
+
+def _fill_weight(row: WeightMeasurement, slot: str, value: str) -> bool:
+    found = re.fullmatch(r"\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:kg)?\s*", value)
+    if slot != "weight" or not found or not 0 < Decimal(found[1]) <= 150:
+        return False
+    row.weight_kg = Decimal(found[1])
     return True
 
 
@@ -396,6 +440,8 @@ def _time(value: str) -> time | None:
 
 def is_grounded(slot: str, value: str, text: str) -> bool:
     """장소, 길이, 내용은 보호자가 이번에 한 말이어야 한다. 앞의 대화나 AI의 짐작을 옮기지 않는다."""
+    if slot == "weight":
+        return value.removesuffix("kg").strip() in text
     if slot == "duration" and (said := set(re.findall(r"\d+", text))):
         return bool(said & set(re.findall(r"\d+", value)))
     if slot not in ("place", "detail", "since"):

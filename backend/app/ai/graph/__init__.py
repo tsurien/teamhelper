@@ -108,6 +108,8 @@ def _merge(state: State) -> dict[str, Any]:
             answers_open_question=plan.answers_open_question,
             answer_date=plan.answer_date,
             updates=plan.updates,
+            removes=plan.removes,
+            choices=plan.choices,
             confirms=plan.confirms,
         )
     }

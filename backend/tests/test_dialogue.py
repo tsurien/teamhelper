@@ -21,6 +21,7 @@ from app.core.clock import today_kst
 from app.core.jobs import JobContext
 from app.core.storage import LocalStorage
 from app.feed.models import FeedPost
+from app.health.models import WeightMeasurement
 from app.main import app
 from app.schedules.models import Schedule, ScheduleOccurrence
 from app.worker import run_pending
@@ -356,3 +357,94 @@ def test_hard_tool_runs_every_talk_and_leaves_nothing(engine: Engine, db: Sessio
             ok, log = dialogue_hard.run(engine, ai, talk, is_right)
             assert isinstance(ok, bool) and "실패" not in " ".join(log)
     assert db.scalar(text("SELECT count(*) FROM users")) == before
+
+
+# --- 취소와 고르기 ---
+
+
+def test_a_mistake_is_removed_after_asking_once(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "산책했어")
+    titles = _say(member, talk, "아 아니다 안 했어 착각했어")
+    assert titles == ["오늘 산책 기록을 지울까요?"]
+    assert len(_rows(db, Activity, member)) == 1  # 대답하기 전에는 지우지 않는다.
+    assert _say(member, talk, "응 지워줘") == ["지웠어요"]
+    assert _rows(db, Activity, member) == [] and _rows(db, FeedPost, member) == []
+
+
+def test_removal_can_be_declined_with_a_button(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "내일 3시 병원 예약")
+    card = member.say(talk, "아 그거 취소됐어")["assistant_message"]["cards"][-1]
+    path = f"/conversations/{talk}/actions"
+    member.post(path, {"action_id": card["actions"][1]["id"]})
+    assert len(_rows(db, Schedule, member)) == 1
+    card = member.say(talk, "아 그거 취소됐어")["assistant_message"]["cards"][-1]
+    member.post(path, {"action_id": card["actions"][0]["id"]})
+    assert _rows(db, Schedule, member) == []
+
+
+def test_undated_plan_is_dropped(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "병원 예약해야 해")
+    assert _say(member, talk, "아냐 됐어 안 가도 돼") == ["알겠어요. 남기지 않을게요"]
+    _say(member, talk, "내일")
+    assert "vet" not in {row.schedule_type for row in _rows(db, Schedule, member)}
+
+
+def test_photo_stays_when_a_walk_is_removed(member: Member, db: Session, send: Callable[..., dict]):
+    talk = member.talk()
+    send(talk, _Sees("outdoor"))
+    _say(member, talk, "응")
+    _say(member, talk, "아 착각했어 취소해줘")
+    _say(member, talk, "응")
+    assert _rows(db, Activity, member) == []
+    [post] = _rows(db, FeedPost, member)
+    assert post.activity_id is None
+
+
+def test_asks_which_walk(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "아침에 산책했어")
+    _say(member, talk, "저녁에 또 산책했어")
+    card = member.say(talk, "산책은 아니 30분이었어")["assistant_message"]["cards"][-1]
+    assert card["title"] == "어느 기록을 말씀하시는 거예요?"
+    assert {action["label"] for action in card["actions"][:-1]} == {
+        "오늘 아침 산책",
+        "오늘 저녁 산책",
+    }
+    _say(member, talk, "아침")
+    found = {row.time_of_day: row.description for row in _rows(db, Activity, member)}
+    assert "30분" in (found["morning"] or "") and "30분" not in (found["evening"] or "")
+
+
+def test_weight_is_corrected_without_the_unit(member: Member, db: Session):
+    talk = member.talk()
+    _say(member, talk, "몸무게 4.2kg")
+    assert _say(member, talk, "아 4.5야") == ["몸무게를 고쳤어요"]
+    [weight] = _rows(db, WeightMeasurement, member)
+    assert float(weight.weight_kg) == 4.5
+
+
+def test_no_walk_question_after_dangerous_food(member: Member):
+    cards = member.say(member.talk(), "산책하다가 포도 먹었어")["assistant_message"]["cards"]
+    assert all(card["kind"] != "follow_up" for card in cards)
+
+
+def test_ai_missing_a_cancellation_is_caught(member: Member, db: Session, use: Callable[..., None]):
+    class Deaf:
+        def __init__(self) -> None:
+            self.inner = fake_ai_services().record_extractor
+
+        def extract(self, words: str, context: Any) -> Any:
+            result = self.inner.extract(words, context)
+            return result.model_copy(
+                update={"removes": [], "activities": [], "updates": []} if "취소" in words else {}
+            )
+
+    use(record_extractor=Deaf(), reply_writer=_Writer("아, 병원 예약이 취소됐군요."))
+    talk = member.talk()
+    _say(member, talk, "산책했어")
+    assert "지울까요" not in str(_say(member, talk, "친구 약속이 취소됐어"))
+    _say(member, talk, "내일 3시 병원 예약")
+    assert _say(member, talk, "아 그거 취소됐어") == ["내일 병원 방문(15:00) 기록을 지울까요?"]

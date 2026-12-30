@@ -35,6 +35,8 @@ class Script:
             "answer_date": None,
             "updates": [],
             "confirms": None,
+            "removes": [],
+            "choices": [],
         }
         self._answers = {"classify": plan | answers.pop("plan", {})} | answers
         self.calls: list[str] = []
