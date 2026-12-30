@@ -16,7 +16,7 @@ from langsmith import tracing_context
 from pydantic import BaseModel
 
 from app.ai import guard
-from app.ai.errors import AiTimeoutError, AiUnavailableError
+from app.ai.errors import AiFormatError, AiTimeoutError, AiUnavailableError
 from app.ai.food_safety import check_food
 from app.ai.graph import steps
 from app.ai.openai_client import text_part
@@ -68,7 +68,11 @@ class GraphRecordExtractor:
     def _ask(self, state: State, purpose: str, instructions: str, answer: type[T]) -> T:
         context = guard.data_block(**state["context"].model_dump(mode="json"))
         prompt = f"context: {context}\n{guard.user_block(state['text'])}"
-        return self._client.ask(purpose, instructions, [text_part(prompt)], answer)
+        content = [text_part(prompt)]
+        try:
+            return self._client.ask(purpose, instructions, content, answer)
+        except AiFormatError:  # 형식만 틀린 답은 바로 한 번만 다시 묻는다.
+            return self._client.ask(purpose, instructions, content, answer)
 
     def _classify(self, state: State) -> dict[str, Any]:
         try:

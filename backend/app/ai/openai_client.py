@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from app.ai import guard
-from app.ai.errors import AiTimeoutError, AiUnavailableError
+from app.ai.errors import AiFormatError, AiTimeoutError, AiUnavailableError
 from app.core.db import get_engine
 from app.core.models import AiUsageLog
 
@@ -129,7 +129,10 @@ class OpenAiClient:
             # 키나 사용 한도 문제를 찾을 수 있게 상태 번호만 남긴다.
             logger.error("openai %s failed: http %s", purpose, error.status_code)
             raise AiUnavailableError("http error") from None
-        except (OpenAIError, ValidationError, ValueError, KeyError, TypeError) as error:
+        except ValidationError as error:
+            logger.error("openai %s failed: %s", purpose, _reason(error))
+            raise AiFormatError(type(error).__name__) from None
+        except (OpenAIError, ValueError, KeyError, TypeError) as error:
             logger.error("openai %s failed: %s", purpose, _reason(error))
             raise AiUnavailableError(type(error).__name__) from None
         finally:

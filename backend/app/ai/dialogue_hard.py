@@ -16,6 +16,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
+from app.ai.errors import AiError
 from app.ai.interfaces import AiServices, RecordExtractor
 from app.ai.provider import get_ai_services
 from app.ai.schemas import RecordContext, RecordExtraction
@@ -235,8 +236,8 @@ def run(
             try:
                 _talk(session, ai, listening, talk, saved, species, confirms)
                 ok = is_right(saved)
-            except ApiError as error:
-                saved.log.append(f"실패: {error.code}")
+            except (ApiError, AiError) as error:
+                saved.log.append(f"실패: {getattr(error, 'code', None) or type(error).__name__}")
                 ok = False
         outer.rollback()
     return ok, saved.log

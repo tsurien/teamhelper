@@ -10,8 +10,8 @@ from app.ai.schemas import (
     ExtractedActivity,
     ExtractedHealthNote,
     ExtractedSchedule,
-    ExtractedWeight,
     KnowledgeQuestion,
+    SaidWeight,
     SlotUpdate,
 )
 from app.core.schemas import SearchConditions
@@ -32,7 +32,7 @@ class Plan(BaseModel):
 class Records(BaseModel):
     activities: list[ExtractedActivity]
     health_notes: list[ExtractedHealthNote]
-    weight: ExtractedWeight | None
+    weight: SaidWeight
 
 
 class Schedules(BaseModel):

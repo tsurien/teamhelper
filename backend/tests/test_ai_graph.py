@@ -9,7 +9,7 @@ import langsmith.utils
 import pytest
 
 from app.ai.compare import CASES
-from app.ai.errors import AiTimeoutError, AiUnavailableError
+from app.ai.errors import AiFormatError, AiTimeoutError, AiUnavailableError
 from app.ai.fakes import fake_ai_services
 from app.ai.graph import GraphRecordExtractor
 from app.ai.provider import get_ai_services
@@ -126,3 +126,30 @@ def test_chat_saves_what_the_graph_found(member: Member):
         app.dependency_overrides.pop(get_ai_services)
     assert script.calls == ["classify", "record"]
     assert reply["assistant_message"]["cards"][0]["title"] == "산책 기록을 저장했어요"
+
+
+def test_a_word_in_the_weight_loses_only_the_weight():
+    """실제 AI가 몸무게 칸에 숫자가 아닌 말을 써서 답 전체를 잃은 적이 있다 (2026-12-30)."""
+    record = RECORD | {"weight": {"value": "모름", "unit": None}}
+    result = GraphRecordExtractor(Script(["record"], record=record)).extract("산책했어", CONTEXT)
+    assert result.weight is None and len(result.activities) == 1
+    record = RECORD | {"weight": {"value": "4.5kg", "unit": None}}
+    result = GraphRecordExtractor(Script(["record"], record=record)).extract("4.5kg", CONTEXT)
+    assert (str(result.weight.value), result.weight.unit) == ("4.5", "kg")
+
+
+def test_wrongly_formatted_answer_is_asked_once_more():
+    answers = [AiFormatError("ValidationError"), RECORD]
+
+    class Again(Script):
+        def ask(self, purpose: str, *args: Any):
+            if purpose == "graph_record":
+                self._answers["record"] = answers.pop(0)
+            return super().ask(purpose, *args)
+
+    script = Again(["record"])
+    assert GraphRecordExtractor(script).extract("산책했어", CONTEXT).activities
+    assert script.calls == ["classify", "record", "record"]
+    answers[:] = [AiFormatError("a"), AiFormatError("b")]
+    with pytest.raises(AiUnavailableError):
+        GraphRecordExtractor(Again(["record"])).extract("산책했어", CONTEXT)

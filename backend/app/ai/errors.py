@@ -11,3 +11,7 @@ class AiUnavailableError(AiError):
 
 class AiTimeoutError(AiError):
     """응답 시간 초과."""
+
+
+class AiFormatError(AiUnavailableError):
+    """답은 왔지만 정한 형식이 아니다. 다시 물으면 대개 제대로 온다."""

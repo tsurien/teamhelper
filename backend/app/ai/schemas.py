@@ -27,6 +27,19 @@ def _clock(value: Any) -> Any:
 
 
 Clock = Annotated[time | None, BeforeValidator(_clock)]
+
+
+def _weight(value: Any) -> Any:
+    """AI가 몸무게 칸에 숫자가 아닌 말을 쓰면 몸무게만 버린다. 나머지 기록까지 잃지 않는다."""
+    if not isinstance(value, dict):
+        return value
+    found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(kg|g)?\s*", str(value.get("value")), re.IGNORECASE)
+    if found is None:
+        return None
+    unit = value.get("unit") or (found[2].lower() if found[2] else None)
+    return {**value, "value": found[1], "unit": unit}
+
+
 ActivityType = Literal["walk", "vet", "grooming", "other"]
 TimeOfDay = Literal["morning", "afternoon", "evening"]
 Species = Literal["dog", "cat"]
@@ -117,6 +130,9 @@ class ExtractedWeight(_OwnRecord):
     measured_on: date | None = None
 
 
+SaidWeight = Annotated[ExtractedWeight | None, BeforeValidator(_weight)]
+
+
 class ExtractedSchedule(_OwnRecord):
     """앞으로의 일정. 하루에 두 번이면 시각마다 나눠 2개로 준다."""
 
@@ -137,7 +153,7 @@ class KnowledgeQuestion(BaseModel):
 class RecordExtraction(BaseModel):
     activities: list[ExtractedActivity] = Field(default_factory=list)
     health_notes: list[ExtractedHealthNote] = Field(default_factory=list)
-    weight: ExtractedWeight | None = None
+    weight: SaidWeight = None
     question: KnowledgeQuestion | None = None
     # question에 적은 것 말고도 먹었거나 먹은 것으로 의심되는 위험한 음식
     more_eaten: list[str] = Field(default_factory=list)
