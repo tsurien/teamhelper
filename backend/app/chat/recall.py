@@ -8,7 +8,7 @@
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -145,6 +145,47 @@ def is_same_dose(known: str, text: str) -> bool:
         return False
     before, now = (set(_MEDICINE.findall(part)) - {"처방약"} for part in (known, text))
     return not (before and now and before != now)
+
+
+_NOT_GIVEN = re.compile(r"(?:안|못)\s*(?:먹였|먹었|먹임|먹인|줬|주었|준|챙겼|챙겨\s*줬|투여했)\S*")
+_GIVEN = re.compile(r"먹였|먹임|줬|주었|챙겼|투여했")
+
+
+def is_dose_not_given(text: str) -> bool:
+    """ "오늘은 약 안 먹였어". "안 먹으려 해서 겨우 먹였어"처럼 결국 먹인 말은 아니다."""
+    return bool(_NOT_GIVEN.search(text)) and not _GIVEN.search(_NOT_GIVEN.sub("", text))
+
+
+_CLOCK = re.compile(
+    r"(새벽|아침|오전|낮|점심|오후|저녁|밤)?\s*(\d{1,2})\s*(?:시|:(?=\d{2}))\s*(?:(\d{1,2})\s*분?|(반))?"
+)
+
+
+def clock_in(text: str, *, is_daytime: bool) -> time | None:
+    """글에 시각이 하나면 그 시각. 오전인지 오후인지 알 수 없으면 병원처럼 낮에 가는 곳만 낮으로 본다."""
+    found = _CLOCK.findall(text)
+    if len(found) != 1 or re.search(r"\d\s*시간", text):
+        return None
+    part, hour, minute = (
+        found[0][0],
+        int(found[0][1]),
+        int(found[0][2] or (30 if found[0][3] else 0)),
+    )
+    if hour > 24 or minute > 59:
+        return None
+    if hour < 12 and (
+        part in ("오후", "저녁")
+        or (part in ("낮", "점심") and hour < 6)
+        or (part == "밤" and hour > 5)
+    ):
+        hour += 12
+    elif hour == 12 and part in ("새벽", "오전", "밤"):
+        hour = 0
+    elif not part and hour < 12:
+        if not is_daytime:
+            return None
+        hour += 12 if hour < 8 else 0
+    return time(hour % 24, minute)
 
 
 _NUMBERS = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5}

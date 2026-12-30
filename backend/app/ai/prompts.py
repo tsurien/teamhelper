@@ -26,7 +26,7 @@ activities - things the pet ALREADY did.
 - title: at most 60 characters, short noun phrase. description: only extra facts said, else null.
 - time_of_day / occurred_time only if said. occurred_time is HH:MM and only for a clock time (3시). tags: up to 5 short nouns said in the text (places, things).
 - Symptoms, medication and weight alone are not activities.
-health_notes - symptoms, medicine taken, or other health facts that already happened. content keeps the
+health_notes - symptoms, medicine that was actually given (약 안 먹였어, 깜빡했어 is NOT a record), or other health facts that already happened. content keeps the
   owner's own words about that fact only.
 weight - unit is null when the owner gave a number without kg or g. Never assume the unit.
 """.strip()
@@ -88,7 +88,7 @@ asks_medical_advice - true when asked to diagnose, prescribe, or decide a dose. 
 answers_open_question - true when open_question is given and the message answers it (not when it is only
   about another animal). Then do not repeat
   the answer as a new activity or health_note.
-answer_date - the date given as an answer when open_question asks for a schedule date.
+answer_date - (a time said with it goes to updates as the time slot of that topic) the date given as an answer when open_question asks for a schedule date.
 A greeting or unrelated message gives empty results.
 """.strip()
 

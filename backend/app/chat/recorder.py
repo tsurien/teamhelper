@@ -6,6 +6,7 @@
 
 import re
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -299,7 +300,9 @@ class Recorder:
             and (day := self._answered_date(asked_date, extraction))
         ):
             self._pending_done = True
-            self._save_pending_schedule(asked_date, day, self._answered_time(extraction))
+            self._save_pending_schedule(
+                asked_date, day, self._answered_time(asked_date, extraction)
+            )
             kinds = {fields["schedule_type"] for fields in asked_date["fields"]}
             extraction.schedules = [
                 item for item in extraction.schedules if item.schedule_type not in kinds
@@ -398,6 +401,8 @@ class Recorder:
         if change and not dialogue.is_grounded(change.slot, change.value, self._message.content):
             return False
         labels = [self._name_of(live) for live in lives]
+        if len(set(labels)) == 1:  # 이름이 같으면 골라도 구분되지 않는다. 앞의 것부터 채운다.
+            return False
         card = cards.ask_which(
             self._actions(*((str(n), label) for n, label in enumerate(labels, start=1)))
         )
@@ -460,13 +465,16 @@ class Recorder:
                 return dialogue.parse_date(update.value)
         return extraction.answer_date
 
-    def _answered_time(self, extraction: RecordExtraction) -> str | None:
+    def _answered_time(self, asked: dict[str, Any], extraction: RecordExtraction) -> str | None:
         """ "내일 오후 5시야"처럼 날짜와 함께 답한 시각"""
         number = len(self._topics) + 1
         for update in extraction.updates:
             if update.topic == number and update.slot == "time" and update.value:
                 return update.value
-        return None
+        kind = asked["fields"][0]["schedule_type"]
+        is_daytime = kind in ("vet", "grooming", "vaccination")
+        at = recall.clock_in(self._message.content, is_daytime=is_daytime)
+        return at.strftime("%H:%M") if at else None
 
     def _update_topics(self, extraction: RecordExtraction) -> bool:
         """앞에서 말한 기록의 칸을 채우거나 고친다. 모른다고만 했으면 True."""
@@ -1076,10 +1084,36 @@ class Recorder:
         count = 1 if told else recall.times_said(item.activity_type, self._message.content)
         return [item.model_copy() for _ in range(count)]
 
+    def _untold_twin(self, item: ExtractedActivity) -> Activity | None:
+        """ "진료를 두 차례 받았어"로 남긴 기록 가운데, 언제인지 아직 말하지 않은 것."""
+        if not item.time_of_day:
+            return None
+        rows = [
+            live.record
+            for live in self._topics
+            if live.kind == item.activity_type
+            and not live.is_earlier
+            and live.record.occurred_on == (item.occurred_on or self._today)
+        ]
+        said_in = Counter(row.source_message_id for row in rows)
+        if any(row.time_of_day == item.time_of_day for row in rows):
+            return None
+        rows = [
+            row for row in rows if said_in[row.source_message_id] > 1 and row.time_of_day is None
+        ]
+        return min(rows, key=lambda row: (bool(row.description), row.item_index), default=None)
+
     def _drop_repeated(self, items: list[ExtractedActivity]) -> list[ExtractedActivity]:
         """이 대화에서 방금 남긴 활동을 다시 말한 것이면 새로 저장하지 않는다."""
         new = []
         for item in items:
+            if twin := self._untold_twin(item):
+                twin.time_of_day = item.time_of_day
+                self._session.flush()
+                self._result.intents.append("activity")
+                self._result.saved.append("updated")
+                self._result.cards.append(cards.saved_activity(twin, updated=True))
+                continue
             text = (
                 self._message.content
                 if len(items) == 1
@@ -1108,6 +1142,18 @@ class Recorder:
 
     def _save_notes(self, extraction: RecordExtraction) -> list[HealthNote]:
         saved: list[HealthNote] = []
+        extraction.health_notes = [
+            note
+            for note in extraction.health_notes
+            if note.note_type != "medication"
+            or not (
+                recall.is_dose_not_given(note.content)
+                or (
+                    len(extraction.health_notes) == 1
+                    and recall.is_dose_not_given(self._message.content)
+                )
+            )
+        ]
         for index, item in enumerate(extraction.health_notes, self._first_index(HealthNote)):
             if self._is_future(item.noted_on):
                 self._notice("앞으로의 날짜로는 건강 메모를 저장할 수 없어요.")

@@ -16,6 +16,7 @@ from app.activities.models import Activity
 from app.ai.fakes import FakePhotoReviewer, fake_ai_services
 from app.ai.provider import get_ai_services
 from app.ai.schemas import (
+    ExtractedActivity,
     ExtractedHealthNote,
     ExtractedSchedule,
     PhotoInput,
@@ -23,7 +24,7 @@ from app.ai.schemas import (
     RecordExtraction,
     SlotUpdate,
 )
-from app.chat import dialogue, warmth
+from app.chat import dialogue, recall, warmth
 from app.core.clock import today_kst
 from app.core.jobs import JobContext
 from app.core.storage import LocalStorage
@@ -622,3 +623,74 @@ def test_taking_the_cancellation_for_granted_removes_it(
     _say(member, talk, "아 그거 취소됐어")
     assert _say(member, talk, "새 예약은 안 잡았어") == ["지웠어요"]
     assert _rows(db, Schedule, member) == []
+
+
+@pytest.mark.parametrize(
+    ("words", "count"),
+    [
+        ("오늘은 약 안 먹였어", 0),
+        ("약 아직 못 줬어", 0),
+        ("약 안 먹으려 해서 겨우 먹였어", 1),
+        ("아침엔 못 줬고 저녁에 약 줬어", 1),
+    ],
+)
+def test_medicine_not_given_is_never_saved(
+    member: Member, db: Session, use: Callable[..., None], words: str, count: int
+):
+    """안 먹인 약이 먹인 것으로 남으면 다음 약을 거를 수 있다."""
+    note = ExtractedHealthNote(note_type="medication", content=words)
+    use(record_extractor=_Script(약=RecordExtraction(health_notes=[note])))
+    message = member.say(member.talk(), words)["assistant_message"]
+    assert len(_rows(db, HealthNote, member)) == count
+    if not count:
+        assert "챙겨 주셨네요" not in (message["opening"] or "")
+
+
+@pytest.mark.parametrize(
+    ("words", "is_daytime", "at"),
+    [
+        ("내일 아침 6시", False, time(6)),
+        ("내일 6시", False, None),
+        ("내일 3시", True, time(15)),
+        ("모레 10시 반", True, time(10, 30)),
+        ("오후 2시 30분", False, time(14, 30)),
+        ("밤 12시", False, time(0)),
+        ("저녁 8시", False, time(20)),
+        ("17:30", False, time(17, 30)),
+        ("2시간 뒤", True, None),
+        ("3시 아니면 4시", True, None),
+    ],
+)
+def test_clock_is_read_only_when_clear(words: str, is_daytime: bool, at: time | None):
+    assert recall.clock_in(words, is_daytime=is_daytime) == at
+
+
+def test_time_said_with_the_date_is_kept(member: Member, db: Session, use: Callable[..., None]):
+    """AI가 날짜만 답해도 함께 말한 시각을 버리지 않는다."""
+    tomorrow = today_kst() + timedelta(days=1)
+    use(record_extractor=_Script(내일아침=RecordExtraction(answer_date=tomorrow)))
+    talk = member.talk()
+    _say(member, talk, "병원 예약해야 해")
+    _say(member, talk, "내일 아침 9시")
+    [plan] = _rows(db, Schedule, member)
+    assert plan.start_time == time(9)
+
+
+def test_visits_told_as_a_number_are_not_counted_again(
+    member: Member, db: Session, use: Callable[..., None]
+):
+    def visit(part: str | None) -> ExtractedActivity:
+        return ExtractedActivity(activity_type="vet", title="진료", time_of_day=part)
+
+    use(
+        record_extractor=_Script(
+            두차례=RecordExtraction(activities=[visit(None), visit(None)]),
+            오전에=RecordExtraction(activities=[visit("morning")]),
+            밤에=RecordExtraction(activities=[visit("evening")]),
+        )
+    )
+    talk = member.talk()
+    for words in ("오늘 진료를 두 차례 받았어", "오전에 다시 병원 갔고", "밤에 다시 병원에 갔어"):
+        _say(member, talk, words)
+    assert {row.time_of_day for row in _rows(db, Activity, member)} == {"morning", "evening"}
+    assert len(_rows(db, Activity, member)) == 2
