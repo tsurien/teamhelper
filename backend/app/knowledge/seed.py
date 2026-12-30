@@ -6,6 +6,7 @@
 """
 
 import json
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -14,6 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import app.models  # noqa: F401  (모든 테이블을 등록한다)
+from app.ai.errors import AiError
 from app.ai.interfaces import Embedder
 from app.ai.openai_embedder import OpenAiEmbedder
 from app.ai.provider import get_ai_services
@@ -282,6 +284,10 @@ _SOURCES = {
 }
 
 
+_BATCH = 50
+_RETRY_WAITS = (1, 3)
+
+
 def _parts(row: dict[str, Any]) -> list[str]:
     """나눈 자료는 topics.py의 칸 순서대로, 아니면 본문 하나를 준다."""
     if "sections" not in row:
@@ -289,12 +295,41 @@ def _parts(row: dict[str, Any]) -> list[str]:
     return [row["sections"][section.key] for section in SECTIONS[row["category"]]]
 
 
+def _vectors(
+    session: Session, embedder: Embedder, embedding_model: str, rows: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """이미 넣은 글의 벡터는 다시 쓰고, 새로 넣거나 바뀐 글만 AI에 보낸다.
+
+    도커를 켤 때마다 실행하므로, 바뀐 것이 없으면 OpenAI가 느리거나 멈춰도 서버가 켜져야 한다.
+    """
+    saved = session.execute(
+        select(KnowledgeDocument.subject, KnowledgeChunk.content, KnowledgeChunk.embedding)
+        .join(KnowledgeChunk, KnowledgeChunk.document_id == KnowledgeDocument.id)
+        .where(KnowledgeChunk.embedding_model == embedding_model)
+    )
+    found = {f"{subject} {content}": vector for subject, content, vector in saved}
+    wanted = dict.fromkeys(f"{row['subject']} {part}" for row in rows for part in _parts(row))
+    new = [text for text in wanted if text not in found]
+    for start in range(0, len(new), _BATCH):
+        batch = new[start : start + _BATCH]
+        found |= zip(batch, _embed(embedder, batch), strict=True)
+    return found
+
+
+def _embed(embedder: Embedder, texts: list[str]) -> list[list[float]]:
+    for wait in _RETRY_WAITS:
+        try:
+            return embedder.embed(texts)
+        except AiError as error:
+            print(f"임베딩을 다시 시도합니다 ({type(error).__name__})")
+            time.sleep(wait)
+    return embedder.embed(texts)
+
+
 def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
     """자료를 넣거나 고치고 개수를 준다. 질문별로 나눈 자료는 칸마다 조각 하나이다."""
     rows = json.loads(_DATA.read_text(encoding="utf-8"))
-    vectors = iter(
-        embedder.embed([f"{row['subject']} {part}" for row in rows for part in _parts(row)])
-    )
+    vectors = _vectors(session, embedder, embedding_model, rows)
     for row in rows:
         source = _SOURCES[row["source"]]
         status = row.get("status", "reviewed")
@@ -329,7 +364,7 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
                     document_id=document.id,
                     chunk_index=index,
                     content=part,
-                    embedding=next(vectors),
+                    embedding=vectors[f"{row['subject']} {part}"],
                     embedding_model=embedding_model,
                 )
             )
@@ -337,9 +372,11 @@ def seed(session: Session, embedder: Embedder, embedding_model: str) -> int:
 
 
 def main() -> None:
-    embedder = get_ai_services().embedder
+    settings, embedder = get_settings(), get_ai_services().embedder
     is_real = isinstance(embedder, OpenAiEmbedder)
-    model = get_settings().embedding_model if is_real else "fake"
+    model = settings.embedding_model if is_real else "fake"
+    if is_real:  # 보호자가 기다리는 질문과 달리, 자료를 넣을 때는 오래 기다려도 된다.
+        embedder = OpenAiEmbedder(settings.openai_api_key.get_secret_value(), model, timeout=30.0)
     with Session(get_engine()) as session:
         count = seed(session, embedder, model)
         session.commit()

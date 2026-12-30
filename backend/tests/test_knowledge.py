@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.activities.models import Activity
-from app.ai.errors import AiUnavailableError
+from app.ai.errors import AiTimeoutError, AiUnavailableError
 from app.ai.fakes import FakeEmbedder, fake_ai_services
 from app.ai.food_safety import FoodSafeRecords
 from app.ai.provider import get_ai_services
@@ -313,3 +313,33 @@ def test_disease_needs_its_own_name_even_when_vectors_are_close(db: Session):
 
     assert find("갑상선기능 항진증") == 1  # 띄어쓰기만 다르면 같은 이름이다.
     assert find("갑상선 기능 저하증") == 0
+
+
+def test_seed_does_not_call_ai_again_when_nothing_changed(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+):
+    """OpenAI가 멈춰도 이미 넣은 자료로 서버가 켜져야 한다 (2026-12-30)."""
+
+    class Down:
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            raise AiTimeoutError
+
+    monkeypatch.setattr("app.knowledge.seed._RETRY_WAITS", (0, 0))
+    count = seed(db, _embedder, "fake")
+    assert seed(db, Down(), "fake") == count
+    with pytest.raises(AiTimeoutError):
+        seed(db, Down(), "other-model")
+
+
+def test_seed_tries_again_when_ai_is_slow(db: Session, monkeypatch: pytest.MonkeyPatch):
+    class Slow:
+        calls = 0
+
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            self.calls += 1
+            if self.calls == 1:
+                raise AiTimeoutError
+            return _embedder.embed(texts)
+
+    monkeypatch.setattr("app.knowledge.seed._RETRY_WAITS", (0, 0))
+    assert seed(db, Slow(), "slow-model") > 0
