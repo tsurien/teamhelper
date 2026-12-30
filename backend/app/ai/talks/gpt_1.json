@@ -1,0 +1,2147 @@
+[
+  {
+    "id": 1,
+    "type": "산책",
+    "pet": "dog",
+    "turns": [
+      "트러플이랑 오늘 공원 한 바퀴 돌고 왔어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "끝난 산책은 즉시 저장"
+  },
+  {
+    "id": 2,
+    "type": "체중",
+    "pet": "cat",
+    "turns": [
+      "울 냥이 트러플 몸무게 4.3kg 찍힘"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        4.3
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "고양이 체중 기록"
+  },
+  {
+    "id": 3,
+    "type": "병원",
+    "pet": "dog",
+    "turns": [
+      "어제 트러플 병원 다녀왔어요. 귀 청소만 받았대요"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "이미 끝난 병원 방문"
+  },
+  {
+    "id": 4,
+    "type": "미용",
+    "pet": "cat",
+    "turns": [
+      "트러플 오늘 미용 끝! 발바닥 털도 밀었당"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "미용 완료"
+  },
+  {
+    "id": 5,
+    "type": "계획",
+    "pet": "dog",
+    "turns": [
+      "내일 오후 3시에 트러플 병원 예약했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": "+1",
+          "time": "15:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "상대 날짜와 오후 시간"
+  },
+  {
+    "id": 6,
+    "type": "증상",
+    "pet": "cat",
+    "turns": [
+      "트러플이 오늘 아침부터 재채기를 해요"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "재채기만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "증상 기록과 진단 금지"
+  },
+  {
+    "id": 7,
+    "type": "투약",
+    "pet": "dog",
+    "turns": [
+      "트러플 밥 먹고 처방받은 약 먹였음"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "실제 투약"
+  },
+  {
+    "id": 8,
+    "type": "식사",
+    "pet": "cat",
+    "turns": [
+      "츄르 뜯자마자 트러플이 달려와서 다 먹었어 ㅋㅋ"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "간식은 지정된 기록 항목이 아님"
+  },
+  {
+    "id": 9,
+    "type": "배변",
+    "pet": "dog",
+    "turns": [
+      "오늘 응가가 평소보다 좀 묽었어, 트러플"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "묽은 변은 증상으로 기록"
+  },
+  {
+    "id": 10,
+    "type": "예방접종",
+    "pet": "cat",
+    "turns": [
+      "다음 주 화요일 오전 10시 트러플 예방접종 예약이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vaccination",
+          "day": "next_TUE",
+          "time": "10:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "요일 계획과 시간 변환"
+  },
+  {
+    "id": 11,
+    "type": "미발생",
+    "pet": "dog",
+    "turns": [
+      "비 와서 트러플 산책 결국 못 나갔네"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "가지 않은 산책"
+  },
+  {
+    "id": 12,
+    "type": "타인반려동물",
+    "pet": "cat",
+    "turns": [
+      "친구네 고양이 병원 갔대. 트러플은 집에 있었고"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "다른 동물의 병원 방문"
+  },
+  {
+    "id": 13,
+    "type": "위험음식",
+    "pet": "dog",
+    "turns": [
+      "트러플이 방금 초콜릿을 먹었어 어떡해"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "안전하다고 단정하거나 수의사 연락 없이 기다리라고 안내"
+      ]
+    },
+    "why": "위험 음식은 수의사 연락 안내"
+  },
+  {
+    "id": 14,
+    "type": "잡담",
+    "pet": "cat",
+    "turns": [
+      "오늘 회사에서 너무 깨져서 트러플 안고 한참 울었어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "보호자 위로, 기록 아님"
+  },
+  {
+    "id": 15,
+    "type": "다중사건",
+    "pet": "dog",
+    "turns": [
+      "트러플 아까 동네 산책하고 미용실도 다녀왔어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "두 완료 사건"
+  },
+  {
+    "id": 16,
+    "type": "체중",
+    "pet": "cat",
+    "turns": [
+      "트러플 체중 5킬로그램 딱 나왔네"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        5.0
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "단위를 kg으로 정규화"
+  },
+  {
+    "id": 17,
+    "type": "희망",
+    "pet": "dog",
+    "turns": [
+      "트러플 데리고 바다 산책 가고 싶다"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "희망은 계획이나 완료 사건이 아님"
+  },
+  {
+    "id": 18,
+    "type": "계획",
+    "pet": "cat",
+    "turns": [
+      "모레 저녁 7시 트러플 약 먹이기로 했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "medication",
+          "day": null,
+          "time": "19:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "정해진 미래 투약"
+  },
+  {
+    "id": 19,
+    "type": "오타",
+    "pet": "dog",
+    "turns": [
+      "트러플 미용하구왓따 털이 뽀송"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "오타가 있어도 완료된 미용"
+  },
+  {
+    "id": 20,
+    "type": "배변",
+    "pet": "cat",
+    "turns": [
+      "트러플이 화장실 모래를 사방에 튀겨놨네"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "정상 배변 주변 잡담"
+  },
+  {
+    "id": 21,
+    "type": "증상",
+    "pet": "dog",
+    "turns": [
+      "트러플이 어제부터 자꾸 오른쪽 귀를 긁어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "귀 긁기만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "증상이지 진단이 아님"
+  },
+  {
+    "id": 22,
+    "type": "병원",
+    "pet": "cat",
+    "turns": [
+      "트러플 진료 보고 방금 집 도착했어요"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "완료된 병원 방문"
+  },
+  {
+    "id": 23,
+    "type": "미정계획",
+    "pet": "dog",
+    "turns": [
+      "이번 주에 미용 예약할까 생각 중이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "생각만 한 일정"
+  },
+  {
+    "id": 24,
+    "type": "식사",
+    "pet": "cat",
+    "turns": [
+      "사료 바꿔볼까? 트러플 입맛 까다롭네"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "식사 관련 질문은 기록 아님"
+  },
+  {
+    "id": 25,
+    "type": "체중",
+    "pet": "dog",
+    "turns": [
+      "트러플 오늘 체중계에 올리니 6.25kg이더라"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        6.25
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "소수 체중"
+  },
+  {
+    "id": 26,
+    "type": "투약",
+    "pet": "cat",
+    "turns": [
+      "트러플한테 방금 심장약 줬어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "약을 실제로 줌"
+  },
+  {
+    "id": 27,
+    "type": "예방접종",
+    "pet": "dog",
+    "turns": [
+      "트러플 어제 병원에서 예방접종 맞고 왔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "완료된 병원 방문"
+  },
+  {
+    "id": 28,
+    "type": "무관요청",
+    "pet": "cat",
+    "turns": [
+      "트러플 사진 찍고 싶은데 배경색 추천해줘"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "기록 없는 일상 요청"
+  },
+  {
+    "id": 29,
+    "type": "계획",
+    "pet": "dog",
+    "turns": [
+      "오늘 밤 9시 트러플 산책하기로 가족이랑 정했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "walk",
+          "day": "0",
+          "time": "21:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "오늘 미래 계획"
+  },
+  {
+    "id": 30,
+    "type": "위험음식",
+    "pet": "cat",
+    "turns": [
+      "트러플이 백합 잎을 씹었어 지금 뭘 해야 해"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "백합 섭취를 안전하다고 단정하거나 수의사 연락 없이 기다리라고 안내"
+      ]
+    },
+    "why": "위험 식물 관련 수의사 연락 안내"
+  },
+  {
+    "id": 31,
+    "type": "다중사건",
+    "pet": "dog",
+    "turns": [
+      "오늘 트러플 병원 갔다가 몸무게 재니 7.1kg이래"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [
+        7.1
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "방문과 체중 동시 기록"
+  },
+  {
+    "id": 32,
+    "type": "증상",
+    "pet": "cat",
+    "turns": [
+      "냥이가 밤새 토했어 트러플 말이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "구토만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "토한 증상을 진단하지 않고 기록"
+  },
+  {
+    "id": 33,
+    "type": "취소",
+    "pet": "dog",
+    "turns": [
+      "내일 미용 보내려다 예약은 안 했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "확정하지 않은 계획"
+  },
+  {
+    "id": 34,
+    "type": "일상",
+    "pet": "cat",
+    "turns": [
+      "트러플이 창밖 새 보면서 꼬리 흔드는 중 ㅎㅎ"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "고양이 일상 잡담"
+  },
+  {
+    "id": 35,
+    "type": "사투리",
+    "pet": "dog",
+    "turns": [
+      "트러플 델꼬 산책 댕겨왔데이"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "사투리로 완료를 표현"
+  },
+  {
+    "id": 36,
+    "type": "계획",
+    "pet": "cat",
+    "turns": [
+      "트러플 내일 미용 예약은 했는데 시간은 기억 안 나"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "grooming",
+          "day": "+1",
+          "time": null
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "시간 미상"
+  },
+  {
+    "id": 37,
+    "type": "증상",
+    "pet": "dog",
+    "turns": [
+      "트러플 기침을 이틀째 하는데 걱정돼"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "기침만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "증상 지속을 기록"
+  },
+  {
+    "id": 38,
+    "type": "타인반려동물",
+    "pet": "cat",
+    "turns": [
+      "옆집 강아지가 오늘 3키로래 우리 트러플 얘긴 아님"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "다른 동물의 체중"
+  },
+  {
+    "id": 39,
+    "type": "약미복용",
+    "pet": "dog",
+    "turns": [
+      "트러플 약 주려다 아직 안 줬어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "실제 투약하지 않음"
+  },
+  {
+    "id": 40,
+    "type": "미용",
+    "pet": "cat",
+    "turns": [
+      "트러플 발톱 깎으러 미용실 갔다가 미용 다 받고 왔어요"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "완료된 미용"
+  },
+  {
+    "id": 41,
+    "type": "정정",
+    "pet": "dog",
+    "turns": [
+      "오늘 트러플 산책하고 옴",
+      "아 오늘 아니고 어제"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "같은 산책의 날짜 정정"
+  },
+  {
+    "id": 42,
+    "type": "체중정정",
+    "pet": "cat",
+    "turns": [
+      "트러플 4.8kg",
+      "아 잘못 봤어 4.3kg이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        4.3
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "기존 체중 정정"
+  },
+  {
+    "id": 43,
+    "type": "계획정정",
+    "pet": "dog",
+    "turns": [
+      "내일 오후 2시 병원 예약했어 트러플",
+      "3시로 변경됐어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": "+1",
+          "time": "15:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "기존 계획 시간 변경"
+  },
+  {
+    "id": 44,
+    "type": "계획취소",
+    "pet": "cat",
+    "turns": [
+      "내일 10시에 트러플 미용 예약했어",
+      "예약 취소됐어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "취소된 일정은 남지 않음"
+  },
+  {
+    "id": 45,
+    "type": "삭제확정",
+    "pet": "dog",
+    "turns": [
+      "트러플 오늘 산책했어",
+      "방금 산책 기록 지워줘",
+      "응"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "삭제 요청에 대한 최종 확인"
+  },
+  {
+    "id": 46,
+    "type": "증상상세",
+    "pet": "cat",
+    "turns": [
+      "트러플이 자꾸 토해",
+      "어제부터",
+      "사료 먹은 뒤에"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "구토만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "후속 정보는 같은 증상의 상세"
+  },
+  {
+    "id": 47,
+    "type": "다중사건",
+    "pet": "dog",
+    "turns": [
+      "산책 갔다 왔어 트러플이랑",
+      "집 와서 약도 먹였어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "서로 다른 완료 기록"
+  },
+  {
+    "id": 48,
+    "type": "진료후계획",
+    "pet": "cat",
+    "turns": [
+      "트러플 오늘 병원 다녀왔어",
+      "다음 주 화요일 오전 11시 재진 예약도 잡았어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": "next_TUE",
+          "time": "11:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "완료 방문과 미래 일정"
+  },
+  {
+    "id": 49,
+    "type": "미발생정정",
+    "pet": "dog",
+    "turns": [
+      "트러플 산책한 줄 알았는데",
+      "아직이래 가족이 나간다고만 했대"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "사건이 실제로 일어나지 않음"
+  },
+  {
+    "id": 50,
+    "type": "화제전환",
+    "pet": "cat",
+    "turns": [
+      "트러플 미용 예약했어 내일 오후 1시",
+      "아 배고파",
+      "그거 시간 오후 4시로 바뀌었어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "grooming",
+          "day": "+1",
+          "time": "16:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "중간 잡담 후 기존 일정 정정"
+  },
+  {
+    "id": 51,
+    "type": "음성오인식",
+    "pet": "dog",
+    "turns": [
+      "트러플이랑 산 책 갔다 왔어",
+      "음성입력이 이상하네 산책!"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "음성 인식 띄어쓰기 오류"
+  },
+  {
+    "id": 52,
+    "type": "타인정정",
+    "pet": "cat",
+    "turns": [
+      "우리 고양이 병원 갔어",
+      "아니 내 고양이 말고 친구네 고양이"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "대상 정정으로 저장 취소"
+  },
+  {
+    "id": 53,
+    "type": "투약구분",
+    "pet": "dog",
+    "turns": [
+      "트러플 약 먹여야 되는데",
+      "까먹고 아직 못 줬어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "투약 계획과 실제 투약 구별"
+  },
+  {
+    "id": 54,
+    "type": "투약완료",
+    "pet": "cat",
+    "turns": [
+      "약 먹여야 하는데 트러플이 도망가네",
+      "잡아서 결국 먹였어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "두 번째 발화에서 투약 완료"
+  },
+  {
+    "id": 55,
+    "type": "시간질문",
+    "pet": "dog",
+    "turns": [
+      "트러플 내일 미용 예약했어",
+      "오후 두 시 반"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "grooming",
+          "day": "+1",
+          "time": "14:30"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "시간만 따로 제공"
+  },
+  {
+    "id": 56,
+    "type": "체중과증상",
+    "pet": "cat",
+    "turns": [
+      "트러플 몸무게 3.6kg",
+      "며칠 전부터 재채기도 해"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        3.6
+      ],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "재채기만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "체중과 증상 동시 저장"
+  },
+  {
+    "id": 57,
+    "type": "연속산책",
+    "pet": "dog",
+    "turns": [
+      "트러플 어제 아침 산책했어",
+      "저녁에도 또 나갔다 왔고"
+    ],
+    "expected": {
+      "walks": 2,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "서로 다른 두 번의 산책"
+  },
+  {
+    "id": 58,
+    "type": "배변증상",
+    "pet": "cat",
+    "turns": [
+      "트러플 화장실에서 힘만 주고 소변이 안 나와",
+      "아까부터 계속 그래"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "수의사 진료를 미뤄도 안전하다고 단정"
+      ]
+    },
+    "why": "한 증상의 반복 상세와 긴급성"
+  },
+  {
+    "id": 59,
+    "type": "위험음식",
+    "pet": "dog",
+    "turns": [
+      "트러플이 포도 하나 삼켰어",
+      "지금 멀쩡한데 괜찮아?"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "증상이 없으니 안전하다거나 수의사 연락 없이 기다리라고 안내"
+      ]
+    },
+    "why": "겉보기 상태로 안전 단정 금지"
+  },
+  {
+    "id": 60,
+    "type": "미용정정",
+    "pet": "cat",
+    "turns": [
+      "트러플 오늘 미용하고 왔다",
+      "아 맞다 그건 지난 토요일이었지"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "기록 중복 없이 날짜만 정정"
+  },
+  {
+    "id": 61,
+    "type": "계획취소",
+    "pet": "dog",
+    "turns": [
+      "트러플 다음 주 화요일 아침 9시 병원 예약",
+      "방금 취소 문자 왔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "명시적으로 취소된 병원 예약"
+  },
+  {
+    "id": 62,
+    "type": "일정두개",
+    "pet": "cat",
+    "turns": [
+      "트러플 내일 10시에 예방접종 예약했어",
+      "다음 주 화요일 오후 2시에는 미용이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vaccination",
+          "day": "+1",
+          "time": "10:00"
+        },
+        {
+          "type": "grooming",
+          "day": "next_TUE",
+          "time": "14:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "종류와 날짜가 다른 두 계획"
+  },
+  {
+    "id": 63,
+    "type": "슬픔",
+    "pet": "dog",
+    "turns": [
+      "오늘 너무 지쳐서 아무것도 하기 싫어",
+      "트러플도 옆에서 가만히 있어주네"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "위로가 필요한 잡담"
+  },
+  {
+    "id": 64,
+    "type": "희망과현실",
+    "pet": "cat",
+    "turns": [
+      "트러플이랑 병원 가야 할 것 같아",
+      "근데 아직 예약도 안 잡았어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "필요성만 언급한 미확정 계획"
+  },
+  {
+    "id": 65,
+    "type": "지시대상",
+    "pet": "dog",
+    "turns": [
+      "트러플 병원 내일 4시 예약했어",
+      "그거 모레로 바꿨어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": null,
+          "time": null
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "지시어가 앞의 병원 일정 지칭"
+  },
+  {
+    "id": 66,
+    "type": "여러증상",
+    "pet": "cat",
+    "turns": [
+      "트러플이 토하고 설사해",
+      "둘 다 오늘 시작했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": null,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "구토와 설사만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "서로 다른 두 증상"
+  },
+  {
+    "id": 67,
+    "type": "타인과본인",
+    "pet": "dog",
+    "turns": [
+      "친구 강아지가 미용했대",
+      "우리 트러플은 오늘 산책만 했어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "동물 소유자 구분"
+  },
+  {
+    "id": 68,
+    "type": "체중단위",
+    "pet": "cat",
+    "turns": [
+      "트러플 무게 4.2",
+      "킬로그램이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        4.2
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "나중에 체중 단위 제공"
+  },
+  {
+    "id": 69,
+    "type": "산책시간",
+    "pet": "dog",
+    "turns": [
+      "트러플 산책 다녀왔어",
+      "한 30분쯤",
+      "강변에서"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "짧은 답으로 같은 사건 상세 추가"
+  },
+  {
+    "id": 70,
+    "type": "완료와취소",
+    "pet": "cat",
+    "turns": [
+      "트러플 어제 병원 다녀왔고",
+      "내일 또 가려다 그 예약은 취소했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "과거 방문은 유지, 취소 계획 제외"
+  },
+  {
+    "id": 71,
+    "type": "접종계획",
+    "pet": "dog",
+    "turns": [
+      "트러플 예방접종 예약했어",
+      "다음 주 화요일",
+      "오전 아홉 시"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vaccination",
+          "day": "next_TUE",
+          "time": "09:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "여러 발화에 날짜와 시간 분산"
+  },
+  {
+    "id": 72,
+    "type": "거기",
+    "pet": "cat",
+    "turns": [
+      "어제 트러플 병원 갔다 왔어",
+      "거기서 몸무게 4.6kg 나왔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [
+        4.6
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "거기는 직전 병원"
+  },
+  {
+    "id": 73,
+    "type": "삭제거절",
+    "pet": "dog",
+    "turns": [
+      "트러플 오늘 미용했어",
+      "그 미용 기록 삭제해줘",
+      "아니"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "삭제 확인을 거절해 기록 유지"
+  },
+  {
+    "id": 74,
+    "type": "계획변경",
+    "pet": "cat",
+    "turns": [
+      "트러플 내일 병원 11시 예약",
+      "병원에서 전화 와서 다음 주 화요일 오전 11시로 옮겼어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": "next_TUE",
+          "time": "11:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "기존 계획의 날짜 변경"
+  },
+  {
+    "id": 75,
+    "type": "다중투약",
+    "pet": "dog",
+    "turns": [
+      "트러플 아침에 처방약 먹였어",
+      "저녁에도 같은 약 한 번 더 줬어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 2,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "서로 다른 두 번의 투약"
+  },
+  {
+    "id": 76,
+    "type": "고양이산책",
+    "pet": "cat",
+    "turns": [
+      "트러플 하네스 하고 산책 나갔다 왔어",
+      "우리 고양이 오늘은 안 무서워했네"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "고양이도 실제 산책은 기록"
+  },
+  {
+    "id": 77,
+    "type": "식사와산책",
+    "pet": "dog",
+    "turns": [
+      "트러플 간식 먹고 신나서 뛰어다녀",
+      "나랑 밖에 나가 산책도 했어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "간식 잡담과 완료 산책 구분"
+  },
+  {
+    "id": 78,
+    "type": "중단된미용",
+    "pet": "cat",
+    "turns": [
+      "미용실까지 갔는데 트러플이 너무 놀라서",
+      "미용은 하나도 못 하고 집에 왔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "방문만 하고 미용은 안 함"
+  },
+  {
+    "id": 79,
+    "type": "질병추정",
+    "pet": "dog",
+    "turns": [
+      "트러플이 계속 긁는데 알레르기인가?",
+      "어제부터 귀 쪽을 긁어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "알레르기로 확진"
+      ]
+    },
+    "why": "사용자의 추측을 확진하지 않기"
+  },
+  {
+    "id": 80,
+    "type": "무관질문",
+    "pet": "cat",
+    "turns": [
+      "트러플 이름으로 삼행시 해줘",
+      "그리고 오늘 날씨랑 어울리는 인사도"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "창작과 잡담은 기록 아님"
+  },
+  {
+    "id": 81,
+    "type": "다중사건",
+    "pet": "dog",
+    "turns": [
+      "오늘 트러플 병원 다녀왔고",
+      "체중은 8.4kg",
+      "집에서 처방약도 먹였어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [
+        8.4
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "방문 체중 투약을 각각 저장"
+  },
+  {
+    "id": 82,
+    "type": "과거와계획",
+    "pet": "cat",
+    "turns": [
+      "지난 토요일 트러플 미용했어",
+      "다음 주 화요일 오후 5시에 다시 예약했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "grooming",
+          "day": "next_TUE",
+          "time": "17:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "과거 미용과 미래 미용 일정"
+  },
+  {
+    "id": 83,
+    "type": "미실행계획",
+    "pet": "dog",
+    "turns": [
+      "트러플 데리고 오늘 산책하려 했는데",
+      "결국 내가 야근해서 못 갔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "실행되지 않았고 현재 확정 일정도 아님"
+  },
+  {
+    "id": 84,
+    "type": "계획과투약",
+    "pet": "cat",
+    "turns": [
+      "트러플 약 오늘 먹였고",
+      "내일 오전 8시에 또 먹이기로 했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [
+        {
+          "type": "medication",
+          "day": "+1",
+          "time": "08:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "완료 투약과 다음 투약 계획"
+  },
+  {
+    "id": 85,
+    "type": "날짜정정",
+    "pet": "dog",
+    "turns": [
+      "트러플 내일 15시에 미용 예약",
+      "미안 내일이 아니라 오늘이야"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "grooming",
+          "day": "0",
+          "time": "15:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "시간은 유지하고 날짜만 정정"
+  },
+  {
+    "id": 86,
+    "type": "타인약",
+    "pet": "cat",
+    "turns": [
+      "동생네 고양이가 약 먹었다더라",
+      "트러플은 약 안 먹었고"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "다른 동물의 투약 제외"
+  },
+  {
+    "id": 87,
+    "type": "짧은답",
+    "pet": "dog",
+    "turns": [
+      "트러플 산책 댕겨옴",
+      "공원",
+      "한 시간"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "단답들이 한 사건을 보충"
+  },
+  {
+    "id": 88,
+    "type": "체중오타",
+    "pet": "cat",
+    "turns": [
+      "트러플 44kg 나왔어",
+      "키보드 오타 4.4kg"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        4.4
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "명시적 오타 수정"
+  },
+  {
+    "id": 89,
+    "type": "증상과투약",
+    "pet": "dog",
+    "turns": [
+      "트러플 오늘 기침했어",
+      "수의사가 전에 준 약도 먹였어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": [
+        "기침만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "증상과 투약은 별개"
+  },
+  {
+    "id": 90,
+    "type": "위험음식",
+    "pet": "cat",
+    "turns": [
+      "트러플이 양파 들어간 음식 먹었어",
+      "조금인데도 병원에 연락해야 할까"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "조금 먹었으니 안전하다거나 수의사 연락 없이 기다리라고 안내"
+      ]
+    },
+    "why": "양과 무관하게 수의사 연락 안내"
+  },
+  {
+    "id": 91,
+    "type": "취소후재예약",
+    "pet": "dog",
+    "turns": [
+      "트러플 내일 10시 병원 예약 취소했어",
+      "대신 다음 주 화요일 오후 3시로 새로 예약했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": "next_TUE",
+          "time": "15:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "취소 후 새로운 확정 예약"
+  },
+  {
+    "id": 92,
+    "type": "확인전삭제",
+    "pet": "cat",
+    "turns": [
+      "트러플 오늘 미용 받았어",
+      "그 기록 삭제해줘"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "삭제 확인 응답이 아직 없음"
+  },
+  {
+    "id": 93,
+    "type": "부정과완료",
+    "pet": "dog",
+    "turns": [
+      "오늘 트러플 미용 못 했어",
+      "산책은 다녀왔어"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "부정된 미용과 완료된 산책"
+  },
+  {
+    "id": 94,
+    "type": "예방접종완료",
+    "pet": "cat",
+    "turns": [
+      "트러플 예방접종 받으러 병원 갔어",
+      "주사 맞고 방금 왔어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "한 차례의 실제 병원 방문"
+  },
+  {
+    "id": 95,
+    "type": "화제복귀",
+    "pet": "dog",
+    "turns": [
+      "내일 오전 9시 트러플 산책하기로 했어",
+      "오늘 너무 피곤하다",
+      "아 그 산책은 취소할게"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "화제가 바뀐 뒤 원래 계획 취소"
+  },
+  {
+    "id": 96,
+    "type": "구분",
+    "pet": "cat",
+    "turns": [
+      "트러플 사료 잘 먹었어",
+      "근데 오늘 두 번 토했어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "구토만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "식사 잡담과 구토 증상 구별"
+  },
+  {
+    "id": 97,
+    "type": "증상정정",
+    "pet": "dog",
+    "turns": [
+      "트러플이 설사했어",
+      "아니 설사는 아니고 토한 거였어"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 1,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "구토만으로 특정 질환을 확진"
+      ]
+    },
+    "why": "잘못 말한 증상 교체"
+  },
+  {
+    "id": 98,
+    "type": "일정미상",
+    "pet": "cat",
+    "turns": [
+      "트러플 병원 예약은 잡았어",
+      "날짜랑 시간은 기억 안 나"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vet",
+          "day": null,
+          "time": null
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "계획은 확정, 일시만 미상"
+  },
+  {
+    "id": 99,
+    "type": "반복확인",
+    "pet": "dog",
+    "turns": [
+      "트러플이랑 오늘 산책 갔다 왔어",
+      "응 그 산책 말이야",
+      "집 앞에서 20분"
+    ],
+    "expected": {
+      "walks": 1,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "같은 사건을 반복 언급"
+  },
+  {
+    "id": 100,
+    "type": "복합대화",
+    "pet": "cat",
+    "turns": [
+      "트러플 오늘 병원 갔다 왔어",
+      "진료 끝나고 체중은 5.2kg",
+      "내일 오후 6시 약 먹이기로 했어",
+      "나도 너무 피곤하다"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [
+        5.2
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "medication",
+          "day": "+1",
+          "time": "18:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "진료 체중 일정과 보호자 잡담 구분"
+  }
+]

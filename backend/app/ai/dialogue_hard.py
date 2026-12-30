@@ -52,6 +52,7 @@ class Saved:
     weights: list[WeightMeasurement] = field(default_factory=list)
     # 아직 하기로 되어 있는 일정의 (종류, 날짜, 시각)
     plans: list[tuple[str, date, str | None]] = field(default_factory=list)
+    schedules: list[Schedule] = field(default_factory=list)
     log: list[str] = field(default_factory=list)
     replies: list[str] = field(default_factory=list)
 
@@ -216,14 +217,23 @@ def main() -> None:
     print(f"  맞음 {sum(marks)}/{len(marks)}")
 
 
-def run(engine: Engine, ai: AiServices, talk: list[str], is_right: Check) -> tuple[bool, list[str]]:
+def run(
+    engine: Engine,
+    ai: AiServices,
+    talk: list[str],
+    is_right: Check,
+    *,
+    species: str = "dog",
+    confirms: bool = False,
+) -> tuple[bool, list[str]]:
+    """confirms이면 마지막에 "지울까요?"라고 물었을 때 "응"이라고 답하고 채점한다."""
     listening = _Listening(ai.record_extractor)
     ai = replace(ai, record_extractor=listening)
     saved = Saved(today=today_kst())
     with engine.connect() as connection, connection.begin() as outer:
         with Session(connection, join_transaction_mode="create_savepoint") as session:
             try:
-                _talk(session, ai, listening, talk, saved)
+                _talk(session, ai, listening, talk, saved, species, confirms)
                 ok = is_right(saved)
             except ApiError as error:
                 saved.log.append(f"실패: {error.code}")
@@ -233,7 +243,13 @@ def run(engine: Engine, ai: AiServices, talk: list[str], is_right: Check) -> tup
 
 
 def _talk(
-    session: Session, ai: AiServices, listening: _Listening, talk: list[str], saved: Saved
+    session: Session,
+    ai: AiServices,
+    listening: _Listening,
+    talk: list[str],
+    saved: Saved,
+    species: str,
+    confirms: bool,
 ) -> None:
     user = User()
     session.add(user)
@@ -241,7 +257,7 @@ def _talk(
     pet = Pet(
         user_id=user.id,
         name="트러플",
-        species="dog",
+        species=species,
         age_value=3,
         age_unit="year",
         age_reference_date=saved.today,
@@ -251,7 +267,9 @@ def _talk(
     conversation = Conversation(user_id=user.id, pet_id=pet.id, title="점검")
     session.add(conversation)
     session.flush()
-    for text in talk:
+    turns = list(talk)
+    while turns:
+        text = turns.pop(0)
         listening.heard = "(AI를 부르지 않음)"
         body = MessageCreate(content=text, input_source="text")
         reply = service.send_message(session, user, conversation.id, body, ai).assistant_message
@@ -259,6 +277,11 @@ def _talk(
         saved.replies.append(" / ".join(word for word in words if word) or (reply.content or ""))
         saved.log += [f"보호자: {text}", f"  이해: {listening.heard}", f"  답: {saved.replies[-1]}"]
 
+        pending = conversation.pending_payload or {}
+        if confirms and not turns and pending.get("type") == "remove":
+            turns, confirms = ["응"], False
+
+    saved.schedules = list(session.scalars(select(Schedule).where(Schedule.pet_id == pet.id)))
     saved.activities = list(
         session.scalars(select(Activity).where(Activity.pet_id == pet.id).order_by(Activity.id))
     )
