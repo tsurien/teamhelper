@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai.fakes import FakePhotoReviewer, fake_ai_services
 from app.ai.provider import get_ai_services
-from app.ai.schemas import PhotoInput, PhotoSummary, RecordExtraction, SlotUpdate
+from app.ai.schemas import (
+    ExtractedSchedule,
+    PhotoInput,
+    PhotoSummary,
+    RecordExtraction,
+    SlotUpdate,
+)
 from app.chat import dialogue, warmth
 from app.core.clock import today_kst
 from app.core.jobs import JobContext
@@ -502,3 +508,27 @@ def test_weight_missed_by_ai_is_caught(member: Member, db: Session, use: Callabl
     [weight] = _rows(db, WeightMeasurement, member)
     assert float(weight.weight_kg) == 4.5
     assert weight.measured_on == today_kst() - timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("words", "count"),
+    [
+        ("내일 미용 보내려다 예약은 안 했어", 0),
+        ("내일 병원 가려다가 말았어", 0),
+        ("오늘 병원 가려다 못 했어 대신 내일 병원 예약했어", 1),
+        ("내일 병원 예약했어", 1),
+    ],
+)
+def test_a_plan_given_up_is_not_saved(
+    member: Member, db: Session, use: Callable[..., None], words: str, count: int
+):
+    class Eager:
+        def extract(self, text: str, context: Any) -> Any:
+            plan = ExtractedSchedule(
+                title="방문", schedule_type="vet", starts_on=today_kst() + timedelta(days=1)
+            )
+            return RecordExtraction(schedules=[plan])
+
+    use(record_extractor=Eager())
+    _say(member, member.talk(), words)
+    assert len(_rows(db, Schedule, member)) == count

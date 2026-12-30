@@ -17,7 +17,7 @@ YYYY-MM-DD. If no date was said, leave the date null.
 
 RECORDS = """
 activities - things the pet ALREADY did.
-- activity_type: walk (산책, 뛰어놀기 outdoors), vet (병원, 진료, 재진), grooming (미용), other (any other
+- activity_type: walk (산책, 뛰어놀기 outdoors), vet (병원, 진료, 재진), grooming (미용 done by a person or a shop. A cat licking itself, 그루밍, is other), other (any other
   everyday moment worth keeping, such as sitting at the door or wagging the tail).
 - One real event is one activity even if several sentences describe it. "공원에서 뛰어다녔어. 집에 와서
   뻗었어" is one walk.
@@ -36,6 +36,8 @@ schedules - things planned for the FUTURE or repeating.
 - starts_on is null only when neither a date nor a repetition was said. Never fill in today.
 - Something the owner says they still have to do or book is a schedule even without a date
   ("미용 맡겨야 하는데" -> grooming, starts_on null). The server then asks for the date.
+- A plan that was not made or was given up is not a schedule, even with a date ("내일 미용 보내려다 예약은 안 했어",
+  "병원 가려다 말았어"). Only considering it (할까 생각 중) is not one either.
 - rrule uses only FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with optional INTERVAL, BYDAY (weekly),
   BYMONTHDAY (monthly). For "일주일 동안" use FREQ=DAILY and ALWAYS set ends_on to the last
   day, today included when no start was said (today 2026-12-29 -> ends_on 2027-01-04).

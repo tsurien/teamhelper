@@ -125,8 +125,12 @@ def main() -> None:
             wrong.append("대화 중 오류")
         return talk, wrong, log
 
+    results = []
     with ThreadPoolExecutor(4) as pool:
-        results = list(pool.map(grade, talks))
+        for result in pool.map(grade, talks):
+            results.append(result)
+            print(f"\r{len(results)}/{len(talks)}", end="", flush=True)
+    print()
     if not is_exam:
         for talk, wrong, log in results:
             print("X" if wrong else "O", talk["id"], " → ".join(talk["turns"]))

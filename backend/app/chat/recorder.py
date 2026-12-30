@@ -88,6 +88,9 @@ _DENIES = re.compile(r"안\s*했|착각|취소|잘못\s*말|없던\s*일|지워|
 _TAKES_BACK = re.compile(r"착각|취소(?:됐|했|해)|잘못\s*말|없던\s*일|지워\s*줘")
 _WEIGHT = re.compile(r"(\d{1,3}(?:\.\d{1,2})?)\s*(?:kg|키로|킬로)", re.IGNORECASE)
 _POINTED_WEIGHT = re.compile(r"^(?:거기서?|그때|그날|가서|재\s*보니|쟀)|몸무게|체중")
+_NOT_BOOKED = re.compile(
+    r"려다가?[^.!?\n]{0,20}(?:안\s*했|못\s*했|안\s*잡|못\s*잡|말았|관뒀|그만)(?![^.!?\n]*(?:대신|다시|새로))"
+)
 _KEPT = ("알겠어요. 그대로 둘게요", None)
 _DROPPED = ("알겠어요. 남기지 않을게요", None)
 _CANNOT = ("그 내용으로는 고치지 못했어요", "기록에서 직접 수정할 수 있어요.")
@@ -1097,6 +1100,9 @@ class Recorder:
         return saved
 
     def _save_schedules(self, items: list[ExtractedSchedule]) -> None:
+        # "보내려다 예약은 안 했어"를 "안 하셨군요"라고 답해 놓고 저장하지 않게 한다.
+        if len(items) == 1 and _NOT_BOOKED.search(self._message.content):
+            return
         """날짜가 없는 일정만 되묻는다. 하루 두 번이면 시각마다 일정 1개이다."""
         undated = [item for item in items if item.starts_on is None and not item.rrule]
         for item in items:
