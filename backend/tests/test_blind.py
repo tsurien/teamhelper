@@ -1,5 +1,6 @@
 """처음 보는 대화로 점수를 재는 도구의 채점 규칙."""
 
+import json
 from collections import Counter
 from datetime import date, time
 
@@ -63,3 +64,10 @@ def test_latest_round_is_the_default():
     assert blind_test.read()[0] == 2
     with pytest.raises(SystemExit):
         blind_test.read(99)
+
+
+def test_received_talks_can_be_graded():
+    talks = json.loads((blind_test.TALKS / "people.json").read_text(encoding="utf-8"))
+    assert len({talk["id"] for talk in talks}) == len(talks)
+    for talk in talks:
+        blind_test.misses(talk["expected"], Saved(today=WEDNESDAY))

@@ -3,6 +3,7 @@
 docker compose exec backend python -m app.ai.blind_test          # 고치는 데 쓰는 반(홀수). 틀린 것만 자세히
 docker compose exec backend python -m app.ai.blind_test --exam   # 점수만 재는 반(짝수). 내용은 보여 주지 않는다
 docker compose exec backend python -m app.ai.blind_test --round 1   # 지난 문제로 다시 (기본은 가장 최근 문제)
+docker compose exec backend python -m app.ai.blind_test --people    # 우리 팀이 받은 문장 전부
 
 - 시험용 반은 내용을 보고 고치지 않는다. 보고 고치면 점수가 부풀려진다.
 - 정답이 null이면 사람마다 다를 수 있는 것이라 채점하지 않는다.
@@ -110,8 +111,13 @@ def main() -> None:
     client = OpenAiClient(settings.openai_api_key.get_secret_value(), settings.ai_model)
     ai, engine, is_exam = get_ai_services(), get_engine(), "--exam" in sys.argv
     wanted = sys.argv[sys.argv.index("--round") + 1] if "--round" in sys.argv else None
-    number, talks = read(int(wanted) if wanted else None)
-    talks = [talk for talk in talks if (talk["id"] % 2 == 0) is is_exam]
+    is_people = "--people" in sys.argv
+    if is_people:
+        number, talks = 0, json.loads((TALKS / "people.json").read_text(encoding="utf-8"))
+    else:
+        number, talks = read(int(wanted) if wanted else None)
+    if not is_people:
+        talks = [talk for talk in talks if (talk["id"] % 2 == 0) is is_exam]
 
     def grade(talk: dict[str, Any]) -> tuple[dict[str, Any], list[str], list[str]]:
         wrong: list[str] = []
@@ -150,7 +156,8 @@ def main() -> None:
     fields = Counter(item.partition(":")[0] for _, wrong, _ in results for item in wrong)
     right = sum(not wrong for _, wrong, _ in results)
     name = "시험용" if is_exam else "고치는 용"
-    print(f"\n{number}라운드 {name} 맞음 {right}/{len(results)}")
+    title = "받은 문장" if is_people else f"{number}라운드 {name}"
+    print(f"\n{title} 맞음 {right}/{len(results)}")
     pets = Counter(talk["pet"] for talk, wrong, _ in results if not wrong)
     print(f"  강아지 {pets['dog']}, 고양이 {pets['cat']}")
     for field, count in fields.most_common():

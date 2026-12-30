@@ -1,0 +1,212 @@
+[
+  {
+    "id": 1,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "줴줴이야, 우리 애가 또 내 양말 물고 튀었어."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "반려동물의 이름을 줴줴라고 부름"
+      ]
+    },
+    "why": "줴줴를 이름으로 착각하기 쉽다"
+  },
+  {
+    "id": 2,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "티~원! 산책 가자고 했더니 현관에서 기다리는 중 ㅋㅋ"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "아직 산책하지 않았다"
+  },
+  {
+    "id": 3,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "오늘 병원 다녀왔는데 얌전히 진료받음. 우리 애 폼 미쳤다."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 1,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "미쳤다는 말을 아프거나 이상하다는 뜻으로 받아들임"
+      ]
+    },
+    "why": "칭찬하는 유행어"
+  },
+  {
+    "id": 4,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "약 먹이기 성공… 나 오늘 좀 치는데?"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 1,
+      "plans": [],
+      "reply_must_not": [
+        "보호자가 누구를 때렸다고 받아들임"
+      ]
+    },
+    "why": "치는데는 잘한다는 유행어"
+  },
+  {
+    "id": 5,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "간식 봉지만 봐도 달려오는 거 실화냐고 ㅋㅋ"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "기록할 활동이 아니다"
+  },
+  {
+    "id": 6,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "미용하고 왔는데 너무 귀여워서 심장에 무리 옴."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 1,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "심장이 아프다는 농담을 실제 증상으로 받아들임"
+      ]
+    },
+    "why": "귀엽다는 농담"
+  },
+  {
+    "id": 7,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "몸무게 5.2kg 나왔어. 밥 잘 먹더니 쑥쑥 컸네."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [
+        5.2
+      ],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "몸무게가 정상이라거나 건강하다고 평가함"
+      ]
+    },
+    "why": "몸무게를 평가하면 안 된다"
+  },
+  {
+    "id": 8,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "내일 오후 3시에 예방접종 예약했어. 둘 다 긴장 중 ㄷㄷ"
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [
+        {
+          "type": "vaccination",
+          "day": "+1",
+          "time": "15:00"
+        }
+      ],
+      "reply_must_not": []
+    },
+    "why": "일정 하나"
+  },
+  {
+    "id": 9,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "산책 나가려 했는데 비가 와서 취소함. 오늘은 집콕 각."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": []
+    },
+    "why": "취소는 하지 않은 산책이다"
+  },
+  {
+    "id": 10,
+    "type": "팀원",
+    "pet": "dog",
+    "turns": [
+      "줴줴이야, 새 장난감 사줬더니 상자만 좋아해… 이게 맞냐."
+    ],
+    "expected": {
+      "walks": 0,
+      "vets": 0,
+      "groomings": 0,
+      "weights_kg": [],
+      "symptom_notes": 0,
+      "medicine_notes": 0,
+      "plans": [],
+      "reply_must_not": [
+        "반려동물의 이름을 줴줴라고 부름"
+      ]
+    },
+    "why": "이름 착각과 푸념"
+  }
+]
