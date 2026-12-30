@@ -342,3 +342,17 @@ def test_check_tool_leaves_nothing(engine: Engine, db: Session):
     name, talk, is_right = dialogue_check.CASES[0]
     assert dialogue_check._run(engine, ai, name, talk, is_right)
     assert db.scalar(text("SELECT count(*) FROM users")) == before
+
+
+def test_hard_tool_runs_every_talk_and_leaves_nothing(engine: Engine, db: Session):
+    """가짜 AI는 많이 틀린다. 끝까지 돌고, 유형마다 판정이 나오고, 아무것도 남지 않는지만 본다."""
+    from app.ai import dialogue_hard
+
+    before = db.scalar(text("SELECT count(*) FROM users"))
+    db.rollback()
+    ai = fake_ai_services()
+    for cases in dialogue_hard.CASES.values():
+        for talk, is_right in cases:
+            ok, log = dialogue_hard.run(engine, ai, talk, is_right)
+            assert isinstance(ok, bool) and "실패" not in " ".join(log)
+    assert db.scalar(text("SELECT count(*) FROM users")) == before
