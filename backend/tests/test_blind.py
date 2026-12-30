@@ -1,6 +1,5 @@
 """처음 보는 대화로 점수를 재는 도구의 채점 규칙."""
 
-import json
 from collections import Counter
 from datetime import date, time
 
@@ -45,8 +44,9 @@ def test_wrong_counts_and_plans_are_told():
     assert [item.partition(":")[0] for item in wrong] == ["walks", "plans"]
 
 
-def test_every_talk_can_be_graded():
-    talks = json.loads(blind_test.TALKS.read_text(encoding="utf-8-sig"))
+@pytest.mark.parametrize("number", [1, 2])
+def test_every_talk_can_be_graded(number: int):
+    _, talks = blind_test.read(number)
     assert Counter(talk["id"] % 2 for talk in talks) == {0: 50, 1: 50}
     for talk in talks:
         blind_test.misses(talk["expected"], Saved(today=WEDNESDAY))
@@ -57,3 +57,9 @@ def test_removal_question_is_answered_before_grading(engine: Engine):
     ai = fake_ai_services()
     assert run(engine, ai, talk, lambda saved: bool(saved.schedules))[0]
     assert run(engine, ai, talk, lambda saved: not saved.schedules, confirms=True)[0]
+
+
+def test_latest_round_is_the_default():
+    assert blind_test.read()[0] == 2
+    with pytest.raises(SystemExit):
+        blind_test.read(99)
