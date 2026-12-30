@@ -233,7 +233,13 @@ def _reply(
         # 떠나보낸 아이의 이야기는 AI에게 맡기지 않는다.
         can_talk = not recorded.is_talk or not greeting.has_farewell(session, pet, now)
         line = can_talk and warmth.write(
-            ai.reply_writer, recorded.saved, text, turns, pet_name, is_talk=recorded.is_talk
+            ai.reply_writer,
+            recorded.saved,
+            text,
+            turns,
+            pet_name,
+            is_talk=recorded.is_talk,
+            saved=[cards.as_line(card) for card in shown if card.kind == "saved"],
         )
         if line and recorded.is_talk:  # 정해진 안내 대신 이야기를 이어간다.
             opening, shown = line, [card for card in shown if card is not recorded.cards[0]]

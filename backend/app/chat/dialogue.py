@@ -188,10 +188,13 @@ def question_for(record: Activity | HealthNote | Schedule, slot: str) -> str:
         return f"{name[record.schedule_type]} 몇 시예요?"
     if isinstance(record, HealthNote):
         return "언제부터 그랬어요?"
+    # 하루에 두 번 산책하기도 하므로, 시간대를 알면 어느 산책인지 함께 묻는다.
+    part = _DAY_PARTS.get(record.time_of_day or "")
+    walk = f"{part} 산책은" if part else "산책은"
     if slot == "duration":
-        return "산책은 얼마나 했어요?"
+        return f"{walk} 얼마나 했어요?"
     if slot == "place":
-        return "산책은 어디로 다녀왔어요?"
+        return f"{walk} 어디로 다녀왔어요?"
     return "병원에서 무엇을 했어요?" if record.activity_type == "vet" else "어떤 미용을 했어요?"
 
 

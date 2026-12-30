@@ -86,6 +86,8 @@ _LATE_INDEX = 100
 _PICKS = re.compile(r"아침|오후|저녁|오늘|어제|산책|병원|미용|몸무게|접종")
 _DENIES = re.compile(r"안\s*했|착각|취소|잘못\s*말|없던\s*일|지워|삭제")
 _TAKES_BACK = re.compile(r"착각|취소(?:됐|했|해)|잘못\s*말|없던\s*일|지워\s*줘")
+_WEIGHT = re.compile(r"(\d{1,3}(?:\.\d{1,2})?)\s*(?:kg|키로|킬로)", re.IGNORECASE)
+_POINTED_WEIGHT = re.compile(r"^(?:거기서?|그때|그날|가서|재\s*보니|쟀)|몸무게|체중")
 _KEPT = ("알겠어요. 그대로 둘게요", None)
 _DROPPED = ("알겠어요. 남기지 않을게요", None)
 _CANNOT = ("그 내용으로는 고치지 못했어요", "기록에서 직접 수정할 수 있어요.")
@@ -303,6 +305,7 @@ class Recorder:
             and not _DENIES.search(self._message.content)
         ):
             self._answer_follow_up(target, follow_up["field"], extraction)
+        self._catch_weight(extraction)
         self._add_missed_name(extraction)
         self._process(extraction, ai)
         if visit:
@@ -512,6 +515,30 @@ class Recorder:
             unit=None if not unit else "g" if unit[1].lower() in _GRAM else "kg",
             measured_on=dialogue.parse_date(live.filled()["date"]),
         )
+
+    def _catch_weight(self, extraction: RecordExtraction) -> None:
+        """앞의 기록을 가리키며 말한 몸무게를 AI가 놓치면, 말로만 받고 버리지 않게 규칙으로 찾는다."""
+        text = self._message.content
+        if (
+            extraction.weight
+            or extraction.others_pets
+            or extraction.question
+            or extraction.search
+            or not _POINTED_WEIGHT.search(text)
+            or any(live.kind == "weight" for live in self._changed)
+        ):
+            return
+        found = _WEIGHT.findall(text)
+        visit = next(
+            (
+                live
+                for live in self._topics
+                if live.kind in ("vet", "grooming") and not live.is_earlier
+            ),
+            None,
+        )
+        if visit and len(found) == 1:
+            self._weigh_at(visit, found[0], extraction)
 
     def _updated_card(self, live: Live) -> Card:
         if live.schedule:

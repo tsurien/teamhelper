@@ -80,9 +80,12 @@ class AlbumWriter(Protocol):
 
 class ReplyWriter(Protocol):
     def write(
-        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+        self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
     ) -> str | None:
-        """일상 이야기를 앞의 대화에 이어 받아준다. 쓸 말이 없으면 None. 부른 쪽이 한 번 더 검사한다."""
+        """일상 이야기를 앞의 대화에 이어 받아준다. 쓸 말이 없으면 None. 부른 쪽이 한 번 더 검사한다.
+
+        saved는 이번 말로 실제로 저장하거나 고친 것이다. 비어 있으면 저장한 것이 없다.
+        """
         ...
 
 

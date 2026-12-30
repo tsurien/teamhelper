@@ -63,6 +63,7 @@ branches - every specialist that is needed. Several can be needed for one messag
 - When unsure between including and leaving out a specialist, include it.
 - Empty for a greeting, thanks, an unrelated message, something that did not happen, or a message that only
   answers open_question, only updates topics or only takes something back.
+  But a weight told about a visit ("거기서 4.5kg 나왔대") is new: choose record.
 {prompts.DIALOGUE}
 {prompts.OWNERS}
 Here you only fill others_pets. The specialists fill other_name.

@@ -107,7 +107,8 @@ Read every message in this order. Words used by an earlier step are not used aga
 - Whatever is in updates must not come out again as a new activity, schedule or health_note.
 - weight slot: the number only ("아 4.5야" after "몸무게 4.2kg" -> 4.5).
 - 거기서, 그때, 그날 point at a topic. A new weight, symptom or detail told that way has the date of that topic.
-- A weight said about a hospital visit ("거기서 4.5kg 나왔대") is always a weight, never the detail of the visit.
+- A weight said about a hospital visit ("거기서 4.5kg 나왔대") is always a new weight with the date of the visit, never an
+  update of the visit.
 - "하루 미뤄졌어" moves the date of the schedule: give the new date, counted from the topic's date.
 removes - numbers of topics the owner takes back: it did not happen, was a mistake, was cancelled or should be
   deleted ("아니다 안 했어 착각했어", "그거 취소됐어", "됐어 안 가도 돼"). Put nothing about it in updates.

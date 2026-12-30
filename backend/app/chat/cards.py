@@ -51,6 +51,11 @@ def _text(label: str, value: str) -> CardDetail:
     return CardDetail(label=label, value=value, badge=None)
 
 
+def as_line(card: Card) -> str:
+    """카드에 적힌 것을 한 줄로. 받아주는 말을 쓰는 AI에게 실제로 저장한 것만 알려 준다."""
+    return ", ".join([card.title, *(f"{item.label} {item.value}" for item in card.details)])
+
+
 def _activity_ref(activity: Activity) -> Ref:
     return Ref(type="activity", id=activity.id, date=activity.occurred_on)
 

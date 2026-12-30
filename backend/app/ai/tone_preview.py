@@ -43,7 +43,7 @@ def main() -> None:
                     text,
                     [f"보호자: {said}" for said in recent],
                     "트러플",
-                    has_record=text not in TALK,
+                    saved=[] if text in TALK else ["기록을 저장했어요"],
                 )
                 or ""
             )

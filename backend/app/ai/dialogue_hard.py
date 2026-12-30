@@ -142,7 +142,16 @@ CASES: dict[str, list[tuple[list[str], Check]]] = {
     "고치기": [
         (
             ["아침에 산책했어", "저녁에도 산책했어", "산책은 30분이었어"],
-            lambda s: "어느 기록" in s.replies[-1],
+            lambda s: (
+                # 방금 저녁 산책을 물었으므로 저녁 산책의 답으로 보거나, 어느 것인지 물어야 한다.
+                "어느 기록" in s.replies[-1]
+                or (
+                    [r.time_of_day for r in s.activities if "30분" in (r.description or "")]
+                    == ["evening"]
+                    and "각각" not in s.replies[-1]
+                    and "아침" not in s.replies[-1]
+                )
+            ),
         ),
         (["몸무게 4.2kg", "아 4.5야"], lambda s: s.kg() == ["4.5"]),
         (["내일 오후 3시 병원", "그거 4시로 바꿔줘"], lambda s: s.plan("vet", 1, "16:00")),

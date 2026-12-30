@@ -22,6 +22,7 @@ _BANNED = re.compile(
     r"알림|알려\s*드릴게|사랑해|AI"
 )
 _WEATHER = re.compile(r"햇살|햇볕|눈이|눈길|첫눈|비가|빗속|바람|단풍|벚꽃|춥|추운|더운|더위|추위")
+_DAY_PART = re.compile(r"아침|점심|오후|저녁|어제|그저께")
 _NEAR = {"옆", "곁", "품", "집", "앞", "뒤", "안", "밖"}  # 이름이 아닌 자리
 _RECORD_LENGTH, _TALK_LENGTH = (4, 70), (4, 120)
 
@@ -34,6 +35,7 @@ def write(
     pet_name: str,
     *,
     is_talk: bool = False,
+    saved: Sequence[str] = (),
 ) -> str | None:
     """AI를 쓰면 안 되는 이야기이거나 검사에 걸리면 None."""
     if not is_talk and (not kinds or not set(kinds) <= _BRIGHT):
@@ -46,11 +48,21 @@ def write(
     if said and tone.sounds_hurt(said[-1]):  # 아픈 이야기 바로 뒤에는 들뜨지 않는다.
         return None
     try:
-        line = writer.write(text, turns, pet_name, has_record=not is_talk)
+        line = writer.write(text, turns, pet_name, saved=[] if is_talk else saved)
     except (AiTimeoutError, AiUnavailableError):
         return None
     line = " ".join((line or "").split())
+    if not is_talk and _mixes_records(line, " ".join([text, *saved])):
+        return None
     return line if is_safe(line, [text, *turns], is_talk=is_talk) else None
+
+
+def _mixes_records(line: str, now: str) -> bool:
+    """저녁 산책에 적은 30분을 아침 산책 것이기도 하다고 말하는지 본다 (2026-12-30 실제 AI에서 나온 말)."""
+    if "각각" in line and "각각" not in now:
+        return True
+    parts = set(_DAY_PART.findall(line)) - set(_DAY_PART.findall(now))
+    return bool(parts and re.search(r"\d", line))
 
 
 def is_safe(line: str, said: Sequence[str], *, is_talk: bool = False) -> bool:

@@ -21,7 +21,7 @@ class _Writer:
         self.calls: list[tuple[str, list[str]]] = []
 
     def write(
-        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+        self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
     ) -> str | None:
         self.calls.append((text, list(turns)))
         if isinstance(self._line, Exception):

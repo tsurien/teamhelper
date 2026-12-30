@@ -362,7 +362,7 @@ class FakeReplyWriter:
     """문장을 짓지 않는다. 서버의 정해진 문장이 나간다."""
 
     def write(
-        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+        self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
     ) -> str | None:
         return None
 

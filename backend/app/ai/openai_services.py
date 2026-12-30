@@ -122,9 +122,11 @@ Write the next thing 크럼비 says, continuing the conversation in turns.
 - Never mention illness, medicine, or whether something is normal, enough or healthy. Never say that you
   saved, recorded, deleted or will remind something: the app shows that by itself.
 - Say the pet's name at most once.
-has_record true: a record card follows. Write ONE short sentence (10 to 45 characters) and no question,
+saved lists exactly what this message saved or changed. Everything else was NOT saved: if saved has only the evening
+  walk, never speak as if the morning walk also got the value.
+saved not empty: a record card follows. Write ONE short sentence (10 to 45 characters) and no question,
   because the app asks the next question by itself.
-has_record false: nothing to save. Write one or two short sentences. You may end with one light question about
+saved empty: nothing was saved. Write one or two short sentences. You may end with one light question about
   the owner's day or the pet. If asked for something else (news, code, homework, facts), say kindly that you
   only talk about the pet's days. If the owner sounds tired or sad, comfort first and do not push for records.
 If nothing fits, return null.
@@ -281,9 +283,9 @@ class OpenAiReplyWriter:
         self._client = client
 
     def write(
-        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+        self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
     ) -> str | None:
-        data = guard.data_block(pet_name=pet_name, has_record=has_record, turns=list(turns))
+        data = guard.data_block(pet_name=pet_name, saved=list(saved), turns=list(turns))
         prompt = f"{data}\n{guard.user_block(text)}"
         return self._client.ask(
             "chat_reply", _REPLY, [text_part(prompt)], ReplyAnswer, timeout=self._TIMEOUT

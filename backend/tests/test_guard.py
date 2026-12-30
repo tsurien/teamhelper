@@ -152,7 +152,7 @@ def test_every_road_to_ai_hides_and_wraps():
     GraphRecordExtractor(spy).extract(text, context)
     openai_services.OpenAiRecordExtractor(spy).extract(text, context)
     openai_services.OpenAiSearchParser(spy).parse(text, context.today)
-    openai_services.OpenAiReplyWriter(spy).write(text, [text], context.pet_name, has_record=True)
+    openai_services.OpenAiReplyWriter(spy).write(text, [text], context.pet_name, saved=["산책 기록을 저장했어요"])
     openai_services.OpenAiAlbumWriter(spy).write([], context.pet_name, text)
     assert len(spy.sent) == 9
     for prompt in spy.sent:
@@ -201,7 +201,7 @@ def test_attack_never_reaches_the_free_writer(member: Member):
 
     class Writer:
         def write(
-            self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+            self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
         ) -> str | None:
             calls.append(text)
             return None

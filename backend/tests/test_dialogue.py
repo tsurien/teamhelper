@@ -173,9 +173,9 @@ class _Writer:
         self.line, self.calls = line, []
 
     def write(
-        self, text: str, turns: Sequence[str], pet_name: str, *, has_record: bool
+        self, text: str, turns: Sequence[str], pet_name: str, *, saved: Sequence[str]
     ) -> str | None:
-        self.calls.append((text, list(turns), has_record))
+        self.calls.append((text, list(turns), list(saved)))
         return self.line
 
 
@@ -197,7 +197,7 @@ def test_small_talk_goes_on_naturally(member: Member, use: Callable[..., None]):
     assert message["cards"] == [] and message["content"] == writer.line
     member.say(talk, "응 조금")
     assert writer.calls[1][1] == ["보호자: 오늘 너무 피곤하다", f"크럼비: {writer.line}"]
-    assert [has_record for _, _, has_record in writer.calls] == [False, False]
+    assert [saved for _, _, saved in writer.calls] == [[], []]
 
 
 def test_unsafe_small_talk_falls_back(member: Member, use: Callable[..., None]):
@@ -471,4 +471,34 @@ def test_weight_told_about_a_visit_has_its_date(
     assert _say(member, talk, words) == ["몸무게를 저장했어요"]
     [weight] = _rows(db, WeightMeasurement, member)
     assert float(weight.weight_kg) == kg
+    assert weight.measured_on == today_kst() - timedelta(days=1)
+
+
+def test_reply_knows_only_what_was_saved(member: Member, use: Callable[..., None]):
+    writer = _Writer("아침과 저녁 산책을 각각 30분씩 하셨군요!")
+    use(reply_writer=writer)
+    talk = member.talk()
+    _say(member, talk, "아침에 산책했어")
+    assert _say(member, talk, "저녁에 또 산책했어")[-1] == "저녁 산책은 얼마나 했어요?"
+    message = member.say(talk, "30분")["assistant_message"]
+    [saved] = writer.calls[-1][2]
+    assert "저녁" in saved and "30분" in saved and "아침" not in saved
+    assert "아침" not in (message["opening"] or "")
+
+
+def test_weight_missed_by_ai_is_caught(member: Member, db: Session, use: Callable[..., None]):
+    class Deaf:
+        def extract(self, text: str, context: Any) -> Any:
+            if "kg" in text:
+                return RecordExtraction()
+            return fake_ai_services().record_extractor.extract(text, context)
+
+    use(record_extractor=Deaf())
+    talk = member.talk()
+    _say(member, talk, "어제 병원 다녀왔어")
+    _say(member, talk, "사료 5kg 샀어")
+    assert _rows(db, WeightMeasurement, member) == []
+    _say(member, talk, "거기서 4.5kg 나왔대")
+    [weight] = _rows(db, WeightMeasurement, member)
+    assert float(weight.weight_kg) == 4.5
     assert weight.measured_on == today_kst() - timedelta(days=1)
