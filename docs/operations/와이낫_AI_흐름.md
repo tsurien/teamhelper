@@ -77,7 +77,7 @@ graph TD
 docker compose exec backend python -m app.ai.dialogue_check
 ```
 
-어려운 대화는 `python -m app.ai.dialogue_hard`로 유형별 점수를 본다 (2026.12.30 고치기 전 28/34).
+어려운 대화는 `python -m app.ai.dialogue_hard`로 유형별 점수를 본다 (2026.12.30 고치기 전 28/34, 고친 뒤 34/35).
 
 대화 8개를 실제 AI와 서비스 코드로 해 보고 저장 결과를 확인한다. 끝나면 되돌려 아무것도 남기지 않는다.
 

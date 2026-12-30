@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.activities.models import Activity
 from app.ai.fakes import FakePhotoReviewer, fake_ai_services
 from app.ai.provider import get_ai_services
-from app.ai.schemas import PhotoInput, PhotoSummary
+from app.ai.schemas import PhotoInput, PhotoSummary, RecordExtraction, SlotUpdate
 from app.chat import dialogue, warmth
 from app.core.clock import today_kst
 from app.core.jobs import JobContext
@@ -448,3 +448,27 @@ def test_ai_missing_a_cancellation_is_caught(member: Member, db: Session, use: C
     assert "지울까요" not in str(_say(member, talk, "친구 약속이 취소됐어"))
     _say(member, talk, "내일 3시 병원 예약")
     assert _say(member, talk, "아 그거 취소됐어") == ["내일 병원 방문(15:00) 기록을 지울까요?"]
+
+
+@pytest.mark.parametrize(
+    ("words", "kg"), [("거기서 4.5kg 나왔대", 4.5), ("거기서 4500g 나왔대", 4.5)]
+)
+def test_weight_told_about_a_visit_has_its_date(
+    member: Member, db: Session, use: Callable[..., None], words: str, kg: float
+):
+    """실제 AI가 병원 기록의 몸무게 칸이라고 답한 적이 있다 (2026-12-30)."""
+
+    class Slotted:
+        def extract(self, text: str, context: Any) -> Any:
+            if "거기서" not in text:
+                return fake_ai_services().record_extractor.extract(text, context)
+            value = "4500" if "4500" in text else "4.5"
+            return RecordExtraction(updates=[SlotUpdate(topic=1, slot="weight", value=value)])
+
+    talk = member.talk()
+    use(record_extractor=Slotted())
+    _say(member, talk, "어제 병원 다녀왔어")
+    assert _say(member, talk, words) == ["몸무게를 저장했어요"]
+    [weight] = _rows(db, WeightMeasurement, member)
+    assert float(weight.weight_kg) == kg
+    assert weight.measured_on == today_kst() - timedelta(days=1)

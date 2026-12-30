@@ -20,6 +20,7 @@ from app.ai.interfaces import AiServices
 from app.ai.schemas import (
     ExtractedActivity,
     ExtractedSchedule,
+    ExtractedWeight,
     KnowledgeQuestion,
     RecordContext,
     RecordExtraction,
@@ -456,6 +457,9 @@ class Recorder:
             if update.value is None:
                 declined = True
                 continue
+            if update.slot == "weight" and live.kind != "weight":
+                self._weigh_at(live, update.value, extraction)
+                continue
             if (
                 not dialogue.is_pointed_at(live, text)
                 or not dialogue.is_grounded(update.slot, update.value, text)
@@ -493,6 +497,21 @@ class Recorder:
         asked.write(self._conversation)
         self._result.intents.append("follow_up_answer")
         return declined
+
+    def _weigh_at(self, live: Live, value: str, extraction: RecordExtraction) -> None:
+        """ "거기서 4.5kg 나왔대"처럼 다른 기록에 붙여 말한 몸무게는 그날의 몸무게로 저장한다."""
+        text = self._message.content
+        number = value.lower().removesuffix("kg").strip()
+        if extraction.weight or live.schedule or not dialogue.is_grounded("weight", number, text):
+            return
+        if not re.fullmatch(r"\d{1,6}(?:\.\d{1,2})?", number):
+            return
+        unit = re.search(rf"{re.escape(number)}\s*(kg|키로|킬로|g|그램)", text, re.IGNORECASE)
+        extraction.weight = ExtractedWeight(
+            value=Decimal(number),
+            unit=None if not unit else "g" if unit[1].lower() in _GRAM else "kg",
+            measured_on=dialogue.parse_date(live.filled()["date"]),
+        )
 
     def _updated_card(self, live: Live) -> Card:
         if live.schedule:
